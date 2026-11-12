@@ -252,12 +252,6 @@ describe('route context contracts on Elysia schemas', () => {
     expect(((await response.json()) as { target: string }).target).toBe('form');
   });
 
-  it('rejects a TypeBox schema in Context.define with core’s Standard Schema message (B36)', () => {
-    expect(() => defineContext({ body: t.Object({ name: t.String() }) } as never)).toThrow(
-      "Context input 'body' must implement Standard Schema v1",
-    );
-  });
-
   it('rejects at registration a contract that does not match its class', async () => {
     const First = defineContext({ query: object('q', ['q'], probe()) } as never);
     const Second = defineContext({ query: object('q', ['q'], probe()) } as never);

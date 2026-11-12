@@ -14,6 +14,7 @@ import { ValidationError } from '../errors';
 import { stateOf } from '../pipeline/state';
 import type { ValidationSchema } from '../types/ValidationSchema';
 import { ELYSIA_ORDER, ELYSIA_TARGET, type ElysiaTarget } from './targets';
+import { isTypeBoxSchema } from './typebox';
 
 type LegacyTarget = 'json' | 'form' | 'query' | 'param' | 'header';
 
@@ -43,8 +44,6 @@ const INPUT_TARGET: Record<LegacyTarget, InputTarget> = {
 };
 
 const elysiaTargetOf = (key: LegacyTarget): ElysiaTarget => ELYSIA_TARGET[INPUT_TARGET[key]];
-
-const TYPEBOX_KIND = Symbol.for('TypeBox.Kind');
 
 type Handlers = [LegacyTarget, ValidatorHandler<ValidationSchema>][];
 
@@ -89,7 +88,7 @@ async function resolveSchema(
     return undefined;
   }
 
-  if (typeof schema !== 'object' || !(TYPEBOX_KIND in schema)) {
+  if (!isTypeBoxSchema(schema)) {
     throw new Error(
       `ElysiaAdapter: the validator of ${routeLabel} target '${key}' returned a value that is not a TypeBox ` +
         "schema (Elysia's t)",

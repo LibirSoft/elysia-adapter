@@ -5,18 +5,13 @@ import {
   type ValidationIssue,
 } from '@asenajs/asena/adapter';
 import type { ValidationError as ElysiaValidationError } from 'elysia';
+import { pointerPath } from './validation/typebox';
 
 const CARRIED = Symbol.for('asena.elysia-adapter.carried');
 
-function unescapePointer(segment: string): string | number {
-  if (/^(?:0|[1-9]\d*)$/.test(segment)) return Number(segment);
-
-  return segment.replaceAll('~1', '/').replaceAll('~0', '~');
-}
-
 function issuesOf(cause: ElysiaValidationError): ValidationIssue[] {
   const issues = cause.all.map((issue) => ({
-    path: issue.path === '' ? [] : issue.path.slice(1).split('/').map(unescapePointer),
+    path: pointerPath(issue.path),
     message: issue.message,
     ...('type' in issue && issue.type !== undefined && { code: String(issue.type) }),
   }));

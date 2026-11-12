@@ -116,22 +116,30 @@ class UserController {
 
 A failure answers `400` with `{ "error": "Validation failed", "target": "json", "issues": [...] }`.
 
-Route context contracts use `Context.define({ body, query, params, headers })`. Each schema there must implement
-Standard Schema v1 (`~standard`); a TypeBox schema is rejected. The handler declares the class as its parameter type
-and reads the validated values from `context.input`. Below, `renameBodySchema` stands for any Standard Schema v1
-object:
+Route context contracts use `Context.define({ body, form, query, params, headers })`. A schema there is either a
+TypeBox schema (Elysia's `t`) or any Standard Schema v1 object (`~standard`, for example zod); the two can be mixed
+in one contract. The schemas go to Elysia as the route's own schemas, so a TypeBox schema is compiled and run by
+Elysia, with its coercion and defaults. The handler declares the class as its parameter type and reads the validated
+values from `context.input`:
 
 ```typescript
-class RenameContext extends Context.define({ body: renameBodySchema }) {}
+class RenameContext extends Context.define({
+  params: t.Object({ id: t.Numeric() }),
+  body: t.Object({ name: t.String({ minLength: 3 }) }),
+}) {}
 
-@Controller('/contract')
-class ContractController {
-  @Post('/rename')
+@Controller('/users')
+class RenameController {
+  @Post('/:id/rename')
   public rename(context: RenameContext) {
-    return context.send({ name: context.input.body.name });
+    const { params, body } = context.input; // { id: number }, { name: string }
+
+    return context.send({ id: params.id, name: body.name });
   }
 }
 ```
+
+A failure answers `400` with `{ "error": "Validation failed", "target": "body", "issues": [...] }`.
 
 ### Static files
 

@@ -6,16 +6,14 @@ import {
   type RequestSchemas,
   type SchemaIssue,
 } from '@asenajs/asena/adapter';
-import { type Context as ElysiaContext, ValidationError } from 'elysia';
+import { type Context as ElysiaContext, type TSchema, ValidationError } from 'elysia';
 import type { RouteTable } from '../pipeline/routes';
 import { stateOf } from '../pipeline/state';
 import { ELYSIA_TARGET, type ElysiaTarget } from './targets';
+import { pointerPath, typeBoxSourceOf } from './typebox';
 
-export interface ElysiaRouteSchemas {
-  body?: RequestSchema;
-  query?: RequestSchema;
-  params?: RequestSchema;
-  headers?: RequestSchema;
+export interface ElysiaRouteSchemas extends Partial<Record<ElysiaTarget, RequestSchema | TSchema>> {
+  transform?: (context: ElysiaContext) => void;
 }
 
 const issueLists = new WeakMap<object, readonly SchemaIssue[]>();
@@ -44,10 +42,23 @@ export function contractRouteSchemas(contract: Readonly<RequestSchemas>): Elysia
   const schemas: ElysiaRouteSchemas = {};
 
   for (const [target, schema] of Object.entries(contract) as [InputTarget, RequestSchema | undefined][]) {
-    if (schema) schemas[ELYSIA_TARGET[target]] = keepingIssues(schema);
+    if (schema) schemas[ELYSIA_TARGET[target]] = typeBoxSourceOf(schema) ?? keepingIssues(schema);
+  }
+
+  // Elysia applies TypeBox defaults onto context.params in place; Bun's route params object rejects that (500).
+  if (contract.params && typeBoxSourceOf(contract.params)) {
+    schemas.transform = (context) => {
+      context.params = { ...context.params };
+    };
   }
 
   return schemas;
+}
+
+function typeBoxIssues(error: ValidationError): SchemaIssue[] {
+  const issues = error.all.map((issue) => ({ message: issue.message, path: pointerPath(issue.path) }));
+
+  return issues.length > 0 ? issues : [{ message: error.valueError?.message ?? 'Validation failed' }];
 }
 
 export function createContractTranslator(routes: RouteTable) {
@@ -60,6 +71,10 @@ export function createContractTranslator(routes: RouteTable) {
 
     const type = error.type as ElysiaTarget;
     const target: InputTarget = type === 'body' && contract.form && !contract.body ? 'form' : type;
+    const schema = contract[target];
+
+    if (schema && typeBoxSourceOf(schema)) return new ContractValidationError(target, typeBoxIssues(error));
+
     const first = error.valueError as unknown;
     const issues =
       first !== null && typeof first === 'object'
