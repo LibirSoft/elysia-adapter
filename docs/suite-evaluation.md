@@ -157,8 +157,10 @@ scenarios, and leave `override` and the heartbeat default unspecified.
 Scenarios that failed after the first honest implementation of their behaviour: `context.003` (Bun's empty Blob
 type); every answering errors / exceptions scenario plus `smoke.003` (one cause: an optional logger method called
 unguarded); `exceptions.026` (the adapter logged at debug as well as core); `static.024` (no collision check yet);
-`websocket.032` (stays red). Static files, streaming, the other WebSocket scenarios and the built-ins passed on their
-first full run.
+and the nine reds, which stay red (section 3): `routing.012`, `context.008`, `.011`, `.012`, `static.021`, `.022`,
+`validation.025`, `.031`, `websocket.032`. The sixteenth diagnosis row, `middleware.014`, is not on the list: it
+failed before its behaviour existed (no context contract until WP-06) and passed once it did. Static files,
+streaming, the other WebSocket scenarios and the built-ins passed on their first full run.
 
 ## 3. Red-scenario table
 
