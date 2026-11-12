@@ -392,7 +392,7 @@ describe('ElysiaWebsocketAdapter transport and shutdown', () => {
     };
     await withTimeout(app.adapter.stop(true), 2000, 'stop(true)');
 
-    expect((await second.closed).code).toBe(1001);
+    expect(await second.closed).toMatchObject({ code: 1001, reason: 'Server shutting down' });
     expect(destroyed).toBe(1);
     expect(
       entries.filter((entry) => entry.level === 'error' && entry.message.includes('closing a socket during shutdown')),

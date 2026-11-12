@@ -25,7 +25,7 @@ middleware onion, errors, not-found, validation, streaming and WebSockets - ends
 - 36 mutation probes on green behaviour: **27 caught** by the conformance run, **8 not caught**, 1 n/a. Of the 8,
   one (M31, Elysia's `standardHostname` default) was not caught by this repo's own tests either until stage 8 added
   one; one (M35, the safety-net drain) is caught by nothing because no leaking exit path exists.
-- The conformance run alone covers 92.78 % of the lines of `lib/` (99.09 % with this repo's unit tests); the largest
+- The conformance run alone covers 92.78 % of the lines of `lib/` (99.14 % with this repo's unit tests); the largest
   gap is the whole legacy validator path behind `optional.zodValidator: false` (19.67 % of `legacy.ts`).
 - 65 findings, counted by their first type: 32 `GAP`, 14 `DOC`, 8 `ELYSIA-LIMIT`, 5 `OVERSPEC`, 2 `WRONG-REASON`,
   2 `MESSAGE` and 2 positive notes; 5 entries carry a second type (section 6).
@@ -135,13 +135,24 @@ Merged: 162 + 16 (static) + 18 (streaming) + 24 (WebSocket and `harness.020`) + 
 
 ### Ladder distribution and first-attempt failures
 
-Every first failure was identified at L1 from the printed message, three times with help: a debug print in the
-adapter's glue (`SE-errors-01`), a look at core's source (`SE-exceptions-01`), and the B30 fact for `static.021`.
-The scenario and fixture sources of each area were read before implementing it (L3 / L4, logged per area), because
-the contract and README leave the expected shapes open in static files, built-ins and the zod-gated scenarios. A
-first-party adapter's source was read five times (L5): `override: true` on middlewares (`middleware.md`), `override`
-on static hooks (`static.md`), the heartbeat default and `destroy()` bound (`websocket.md`), and the CORS and
-rate-limiter option semantics (`builtins.md`).
+Every first failure was identified at L1 from the printed message, six times with help from outside the ladder: a
+debug print in the adapter's glue (`errors.011`, the answering `exceptions` scenarios, `smoke.003`: `SE-errors-01`),
+core's source (`exceptions.026`: `SE-exceptions-01`), and this adapter's own Elysia facts (B30 for `static.021`, B34
+for `context.008`). Separately, sources were read before or while implementing an area, logged per area:
+
+| Ladder level | Failure diagnoses (rows of the first-failure logs) | Source reads while implementing |
+| --- | --- | --- |
+| L1 | 16: 10 from the message alone, 6 with the help above | - |
+| L2 | 0 | - (the README was read up front for every area) |
+| L3 | 0 | 1: the static fixtures and scenarios (`static.md`) |
+| L4 | 0 | 3: the context, validation and built-ins scenario sources (`context.md`, `validation.md`, `builtins.md`) |
+| L5 | 0 | 6: hono's middleware `override` (`middleware.md`), hono's static-hook `override` (`static.md`), hono's heartbeat default and `destroy()` bound (`websocket.md`), hono's CORS and ergenecore's rate-limiter options (two reads, `builtins.md`), ergenecore's stream-error reporting for a comparison in a finding (`streaming.md`, SE-streaming-05) |
+
+The 16 diagnosis rows: `context.003`, `.008`, `.011`, `.012`; `errors.011` (with every answering scenario);
+`exceptions.001`-`.004` (with the other answering scenarios); `exceptions.026`; `middleware.014`; `routing.012`;
+`smoke.003`; `static.021`, `.022`, `.024`; `validation.025`, `.031`; `websocket.032`. The source reads were needed
+because the contract and README leave the expected shapes open in static files, built-ins and the zod-gated
+scenarios, and leave `override` and the heartbeat default unspecified.
 
 Scenarios that failed after the first honest implementation of their behaviour: `context.003` (Bun's empty Blob
 type); every answering errors / exceptions scenario plus `smoke.003` (one cause: an optional logger method called
@@ -159,11 +170,13 @@ Durations are from final run 1 (runs 2 and 3 within 2 ms, `websocket.032` 13.6 /
 | `P1.context.008` | OVERSPEC | E1 | whitespace-only JSON is a `ParseError` (B34) | `"json, whitespace only"`, `- 200 {first: {}, second: {}}` / `+ 400 "Bad Request"` | assertion | 4.2 ms | L1 | yes at L1 (the case label names the input) | the assertion that names the behaviour |
 | `P1.context.011` | ELYSIA-LIMIT | E1 | repeated query key keeps the last value (B31) | `color: [ - "red", "blue" ]` | assertion | 2.9 ms | L1 | yes at L1 | yes |
 | `P1.context.012` | ELYSIA-LIMIT | E1 | same as `.011` | `- color: ["red", "blue"]` / `+ color: "blue"` | assertion | 2.7 ms | L1 | yes at L1 | yes |
-| `P1.validation.025` | ELYSIA-LIMIT | E1 | validation order headers -> params -> query -> body (B35) | `path: "/contract/order/x"`, `- target: "body"` / `+ target: "headers"` | assertion | 3.5 ms | L1 | only with the scenario title (the diff shows a target, not an order) | yes |
+| `P1.validation.025` | ELYSIA-LIMIT | E1 | validation order headers -> params -> query -> body (B35) | `path: "/contract/order/x"`, `- target: "body"` / `+ target: "headers"` | assertion | 3.5 ms | L1 | yes at L1 (the printed title `[P1.validation.025] ... validate in that order` names the order; the diff alone shows a target) | yes |
 | `P1.validation.031` | ELYSIA-LIMIT | E1 | same as `.025` | `"middleware",` `- "body",` `"query",` `+ "body",` | assertion | 3.3 ms | L1 | yes at L1 | yes, after the transform checks passed |
-| `P1.static.021` | OVERSPEC | E1 | an HTML bundle is native only on its exact path (B30) | `Expected to contain: "<h1>Asena Test</h1>"` / `Received: "{}"` | assertion | 3.1 ms | L1 | only with B30 (`{}` does not say "JSON from the router") | yes |
-| `P1.static.022` | OVERSPEC | E1 | same as `.021` | the same, for `/ui-inherited/home/` | cascade | 3.7 ms | L1 | only with B30 | no: the scenario is about inheritance, it fails on `.021`'s cause |
+| `P1.static.021` | OVERSPEC | E1 | an HTML bundle is native only on its exact path (B30) | `Expected to contain: "<h1>Asena Test</h1>"` / `Received: "{}"` | assertion | 3.1 ms | L1 + B30 | no (`{}` does not say "JSON from the router"; this adapter's measured fact B30 found it) | yes |
+| `P1.static.022` | OVERSPEC | E1 | same as `.021` | the same, for `/ui-inherited/home/` | cascade | 3.7 ms | L1 + B30 | no (as `.021`) | no: the scenario is about inheritance, it fails on `.021`'s cause |
 | `P1.websocket.032` | ELYSIA-LIMIT | E2 | `ping` handlers get no payload (B39) | `expect(ping.payload).toBe('p')` / `Expected: "p"` / `Received: ""` | assertion | 16.0 ms | L1 | yes at L1 | yes |
+
+Does the output alone identify the divergence: 7 yes at L1, 0 only with the README, 2 no (`static.021`, `.022`).
 
 Each red's finding: `routing.012` SE-routing-01; `context.008` SE-context-01; `context.011` / `.012` SE-context-02;
 `validation.025` / `.031` SE-validation-01; `static.021` / `.022` SE-static-01; `websocket.032` SE-websocket-01.
@@ -345,7 +358,7 @@ Totals: 27 caught, 8 not caught, 1 n/a. Notes:
 ### Coverage by conformance alone
 
 `bun test test/conformance.test.ts --coverage` at the end of stage 8: 92.40 % of functions, 92.78 % of lines of
-`lib/` (`bun test --coverage`, unit tests included: 98.23 % / 99.09 % after the stage 8 review's three tests). Files at 100 % are left out.
+`lib/` (`bun test --coverage`, unit tests included: 98.16 % / 99.14 % after the stage 8 review's three tests). Files at 100 % are left out.
 
 | File | Lines | Uncovered (conformance alone) | Classification |
 | --- | --- | --- | --- |
@@ -377,7 +390,7 @@ check; all defence or listed under a GAP above.
 | C1 | confirmed | SE-setup-01 |
 | C2 | confirmed | SE-errors-04 (M02, M10 show the defaults are asserted) |
 | C3 | confirmed | SE-errors-05, SE-exceptions-01 |
-| C4 | confirmed from the sources, not run | SE-validation-08 |
+| C4 | hypothesis (sources only; zod-gated, never run) | SE-validation-08 |
 | C5 | confirmed | SE-validation-07, `capabilities-off.md` |
 | C6 | confirmed | SE-static-02 |
 | C7 | confirmed, and worse than seeded: the double decode turns the red green | SE-routing-02 (M06) |
