@@ -315,21 +315,34 @@ describe('static files', () => {
     expect(seen).toEqual([['/static/*', 404]]);
   });
 
-  it('answers a file it cannot read with 403 through the error chain, never a reset or Bun’s page (B38)', async () => {
-    const { logger, entries } = recordingLogger();
-    const probe = newProbe();
-    const app = await startAdapter((adapter) => {
-      adapter.registerRoute(
-        route('GET', '/static/*', (context) => context.send('never'), { staticServe: serveParams(probe) }),
+  it('refuses to start a static route without a root instead of serving the working directory', async () => {
+    for (const missing of [undefined, '']) {
+      const probe = newProbe();
+
+      await expect(startStatic(probe, { root: missing as never }, '/*')).rejects.toThrow(
+        'ElysiaAdapter: a static route needs a root',
       );
-    }, logger);
-
-    const response = await rawGet(app, '/static/locked.txt');
-
-    expect([response.status, response.body]).toEqual([403, 'Forbidden']);
-    expect(entries.map((entry) => [entry.level, entry.message])).toEqual([['warn', 'ElysiaAdapter: request failed']]);
-    expect(probe.found).toEqual([]);
+    }
   });
+
+  it.skipIf(process.getuid?.() === 0)(
+    'answers a file it cannot read with 403 through the error chain, never a reset or Bun’s page (B38)',
+    async () => {
+      const { logger, entries } = recordingLogger();
+      const probe = newProbe();
+      const app = await startAdapter((adapter) => {
+        adapter.registerRoute(
+          route('GET', '/static/*', (context) => context.send('never'), { staticServe: serveParams(probe) }),
+        );
+      }, logger);
+
+      const response = await rawGet(app, '/static/locked.txt');
+
+      expect([response.status, response.body]).toEqual([403, 'Forbidden']);
+      expect(entries.map((entry) => [entry.level, entry.message])).toEqual([['warn', 'ElysiaAdapter: request failed']]);
+      expect(probe.found).toEqual([]);
+    },
+  );
 
   it('runs rewriteRequestPath, onFound and onNotFound inside the AsyncLocalStorage store entered around next()', async () => {
     const storage = new AsyncLocalStorage<string>();

@@ -44,7 +44,12 @@ export function createStaticHandler(
   fallback: StaticHandlerGlue,
 ): StaticHandlerGlue {
   const params: Params = staticServe;
-  const root = resolve(params.root ?? '.');
+
+  if (!params.root) {
+    throw new TypeError("ElysiaAdapter: a static route needs a root - give @StaticServe { root: '...' }");
+  }
+
+  const root = resolve(params.root);
   const realRoot = realpath(root).catch(() => root);
 
   const callHook = async (
