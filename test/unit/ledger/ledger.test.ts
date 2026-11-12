@@ -47,6 +47,7 @@ const baseLedger = (): Ledger => ({
     suite: '5b8f2a1',
     tarballSha256: 'abc',
     registered: 5,
+    versions: {},
     flags: { 'optional.zodValidator': 'legacy dialect is TypeBox' },
   },
   areas: {

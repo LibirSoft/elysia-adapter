@@ -34,6 +34,7 @@ export interface LedgerMeta {
   suite: string;
   tarballSha256: string;
   registered: number;
+  versions: Record<string, string>;
   flags: Record<string, string>;
 }
 
