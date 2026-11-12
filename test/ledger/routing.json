@@ -1,0 +1,34 @@
+{
+  "pass": [
+    "P1.routing.001",
+    "P1.routing.002",
+    "P1.routing.003",
+    "P1.routing.004",
+    "P1.routing.005",
+    "P1.routing.006",
+    "P1.routing.007",
+    "P1.routing.010",
+    "P1.routing.011",
+    "P1.routing.020",
+    "P1.routing.021",
+    "P1.routing.022",
+    "P1.routing.023",
+    "P1.routing.024",
+    "P1.routing.025",
+    "P1.routing.030",
+    "P1.routing.040",
+    "P1.routing.052",
+    "P1.routing.053",
+    "P1.routing.060",
+    "P1.routing.061"
+  ],
+  "skip": {},
+  "red": {},
+  "pending": {
+    "P1.routing.012": "WP-03",
+    "P1.routing.050": "WP-05",
+    "P1.routing.051": "WP-05",
+    "P1.routing.070": "WP-04",
+    "P1.routing.071": "WP-04"
+  }
+}

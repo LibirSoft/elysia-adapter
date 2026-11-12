@@ -1,0 +1,9 @@
+{
+  "phase": "building",
+  "suite": "5b8f2a1",
+  "tarballSha256": "cee84e092f7d25eefd3d9267af21f30f72f82ae4bffab5531c5b833a4dd246f7",
+  "registered": 256,
+  "flags": {
+    "optional.zodValidator": "the legacy validator dialect is TypeBox, Elysia's t (plan Q3); zod is neither a peer nor a devDependency"
+  }
+}

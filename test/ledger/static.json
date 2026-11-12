@@ -1,0 +1,27 @@
+{
+  "pass": ["P1.static.020"],
+  "skip": {},
+  "red": {},
+  "pending": {
+    "P1.static.001": "WP-09",
+    "P1.static.002": "WP-09",
+    "P1.static.003": "WP-09",
+    "P1.static.004": "WP-09",
+    "P1.static.005": "WP-09",
+    "P1.static.006": "WP-09",
+    "P1.static.007": "WP-09",
+    "P1.static.008": "WP-09",
+    "P1.static.010": "WP-09",
+    "P1.static.011": "WP-09",
+    "P1.static.012": "WP-09",
+    "P1.static.013": "WP-09",
+    "P1.static.014": "WP-09",
+    "P1.static.015": "WP-09",
+    "P1.static.016": "WP-09",
+    "P1.static.017": "WP-09",
+    "P1.static.021": "WP-07",
+    "P1.static.022": "WP-07",
+    "P1.static.023": "WP-07",
+    "P1.static.024": "WP-07"
+  }
+}

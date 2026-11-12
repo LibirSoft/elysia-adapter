@@ -1,0 +1,25 @@
+{
+  "pass": [
+    "P1.lifecycle.001",
+    "P1.lifecycle.002",
+    "P1.lifecycle.003",
+    "P1.lifecycle.004",
+    "P1.lifecycle.005",
+    "P1.lifecycle.006",
+    "P1.lifecycle.010",
+    "P1.lifecycle.011",
+    "P1.lifecycle.031",
+    "P1.lifecycle.032",
+    "P1.lifecycle.040",
+    "P1.lifecycle.041",
+    "P1.lifecycle.042",
+    "P1.lifecycle.043",
+    "P1.lifecycle.050"
+  ],
+  "skip": {},
+  "red": {},
+  "pending": {
+    "P1.lifecycle.020": "WP-07",
+    "P1.lifecycle.030": "WP-07"
+  }
+}

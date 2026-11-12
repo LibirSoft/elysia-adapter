@@ -1,0 +1,19 @@
+{
+  "pass": ["P1.middleware.013"],
+  "skip": {
+    "P1.middleware.010": "optional.zodValidator"
+  },
+  "red": {},
+  "pending": {
+    "P1.middleware.001": "WP-04",
+    "P1.middleware.002": "WP-04",
+    "P1.middleware.003": "WP-04",
+    "P1.middleware.011": "WP-04",
+    "P1.middleware.012": "WP-04",
+    "P1.middleware.014": "WP-04",
+    "P1.middleware.020": "WP-04",
+    "P1.middleware.021": "WP-04",
+    "P1.middleware.022": "WP-04",
+    "P1.middleware.030": "WP-04"
+  }
+}
