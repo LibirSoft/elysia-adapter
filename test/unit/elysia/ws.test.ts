@@ -104,6 +104,24 @@ describe('Elysia 1.4.32 .ws()', () => {
     expect(refused.status).toBe(403);
   });
 
+  it('[B39] a ws beforeHandle given as an array runs once per upgrade', async () => {
+    let before = 0;
+    const app = listen(
+      new Elysia().ws('/ws', {
+        beforeHandle: [
+          () => {
+            before += 1;
+          },
+        ],
+        message() {},
+      }),
+    );
+
+    await connect(wsUrl(app, '/ws'));
+
+    expect(before).toBe(1);
+  });
+
   it('[B39] ws.raw.data spreads the context: path, a 16-hex id and a property a hook put on the context', async () => {
     let data: { path?: string; id?: string; values?: unknown } | undefined;
     const app = listen(
