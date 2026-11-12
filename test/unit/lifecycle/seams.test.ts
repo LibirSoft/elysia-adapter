@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { ElysiaWebsocketAdapter } from '../../../lib/ElysiaWebsocketAdapter';
-import { createStaticHandler } from '../../../lib/static';
 import { createStream, takeStream } from '../../../lib/stream';
 import { recordingLogger, route, startAdapter, stopAdapters } from '../support/adapter';
 
@@ -11,7 +10,6 @@ describe('seams for the feature stages', () => {
     const { logger } = recordingLogger();
     const ws = new ElysiaWebsocketAdapter(logger);
 
-    expect(() => createStaticHandler({} as never, {} as never)).toThrow('(WP-09)');
     expect(() => createStream('stream', async () => {}, undefined, { request: new Request('http://x/') })).toThrow(
       '(WP-10)',
     );
@@ -28,14 +26,6 @@ describe('seams for the feature stages', () => {
   });
 
   it('refuses to start a route whose feature is not in yet, naming the work order', async () => {
-    await expect(
-      startAdapter((adapter) => {
-        adapter.registerRoute(
-          route('GET', '/feature', (ctx) => ctx.send('x'), { staticServe: { root: '.' } as never }),
-        );
-      }),
-    ).rejects.toThrow('(WP-09)');
-
     await expect(
       startAdapter((adapter) => {
         adapter.registerWebsocketRoute({ path: '/ws', middlewares: [], websocketService: {} as never });

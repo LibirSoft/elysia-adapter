@@ -298,9 +298,8 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
       );
     }
 
-    const handler = route.staticServe
-      ? createStaticHandler(route.staticServe, deps)
-      : createHandlerGlue(route.handler, routes, contract);
+    const glue = createHandlerGlue(route.handler, routes, contract);
+    const handler = route.staticServe ? createStaticHandler(route.staticServe, deps, glue) : glue;
     const schemas = contract ? contractRouteSchemas(contract) : (legacy?.schemas ?? {});
 
     routes.add(method, path, entry);
