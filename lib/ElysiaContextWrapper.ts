@@ -9,7 +9,7 @@ import type {
 import type { Context as ElysiaContext } from 'elysia';
 import { parseCookie } from 'elysia/cookies';
 import { signCookie, unsignCookie } from 'elysia/utils';
-import { stateOf, type RequestState } from './pipeline/state';
+import { stagedSet, stateOf, type RequestState } from './pipeline/state';
 import { createStream, type StreamCallback, type StreamErrorCallback } from './stream';
 
 type Jar = Record<string, { value: unknown; set(options: Record<string, unknown>): unknown }>;
@@ -277,8 +277,6 @@ export class ElysiaContextWrapper<I extends InputMap = Record<never, never>> imp
   }
 
   private stagedHeaders(): Record<string, string> {
-    const set = this._context.set as { headers: Record<string, string> };
-
-    return set.headers;
+    return stagedSet(this._context).headers;
   }
 }

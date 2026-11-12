@@ -29,6 +29,10 @@ export class RouteTable {
       this.entries.get(`ALL ${pattern}`)
     );
   }
+
+  public match(context: ElysiaContext): RouteEntry | undefined {
+    return this.find(context.request.method, (context as { route?: string }).route);
+  }
 }
 
 export function wrapperOf(context: ElysiaContext, routes?: RouteTable): ElysiaContextWrapper<any> {
@@ -36,7 +40,7 @@ export function wrapperOf(context: ElysiaContext, routes?: RouteTable): ElysiaCo
 
   if (state.wrapper) return state.wrapper;
 
-  const entry = routes?.find(context.request.method, (context as { route?: string }).route);
+  const entry = routes?.match(context);
   const Wrapper = (entry?.contextClass ?? ElysiaContextWrapper) as unknown as WrapperClass;
 
   return new Wrapper(context);

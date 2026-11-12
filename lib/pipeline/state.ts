@@ -46,6 +46,15 @@ export function stateOf(context: ElysiaContext): RequestState {
   });
 }
 
+export interface StagedSet {
+  status?: number | string;
+  headers: Record<string, string>;
+}
+
+export function stagedSet(context: ElysiaContext): StagedSet {
+  return context.set as StagedSet;
+}
+
 export function peekState(context: ElysiaContext): RequestState | undefined {
   return (context as Carrier)[STATE];
 }

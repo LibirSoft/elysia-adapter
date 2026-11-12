@@ -36,6 +36,7 @@ import {
 import { createStaticHandler } from './static';
 import type { ElysiaAdapterOptions } from './types/ElysiaAdapterOptions';
 import type { ValidationSchema } from './types/ValidationSchema';
+import { normalizeLeadingSlash } from './utils/paths';
 import {
   assertBodyContractMethod,
   contractRouteSchemas,
@@ -297,9 +298,7 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
 
     if (legacy) {
       translators.push((error, context) =>
-        routes.find(context.request.method, (context as { route?: string }).route) === entry
-          ? legacy.translate(error, context)
-          : error,
+        routes.match(context) === entry ? legacy.translate(error, context) : error,
       );
     }
 
@@ -310,10 +309,6 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
     routes.add(method, path, entry);
     app.use(plugin.route(method, path, handler as never, schemas as never));
   }
-}
-
-function normalizeLeadingSlash(path: string): string {
-  return path.startsWith('/') ? path : `/${path}`;
 }
 
 function normalizePath(path: string): string {

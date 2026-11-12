@@ -6,7 +6,7 @@ import { type Context as ElysiaContext, status } from 'elysia';
 import { carried } from '../errors';
 import { isPendingStream, MISPLACED_STREAM_MESSAGE } from '../stream';
 import { type RouteTable, wrapperOf } from './routes';
-import { peekState, type Runner, stateOf } from './state';
+import { peekState, type Runner, stagedSet, stateOf } from './state';
 
 export interface GlobalMiddleware {
   middleware: BaseMiddleware<any>;
@@ -135,7 +135,7 @@ async function unwindAfterHandle(context: ElysiaContext & { responseValue?: unkn
     return final === value ? undefined : final;
   }
 
-  const set = context.set as { status?: number | string; headers: Record<string, string> };
+  const set = stagedSet(context);
   const placeholder =
     state.streamed ?? new Response(null, { status: typeof set.status === 'number' ? set.status : 200 });
   const final = await unwind(context, placeholder);
@@ -148,7 +148,7 @@ async function unwindAfterHandle(context: ElysiaContext & { responseValue?: unkn
 }
 
 function stage(context: ElysiaContext, response: Response): void {
-  const headers = context.set.headers as Record<string, string>;
+  const { headers } = stagedSet(context);
 
   response.headers.forEach((value, key) => {
     headers[key] = value;
@@ -176,7 +176,7 @@ export async function driveMiddlewares(
     if (answer) return answer;
   }
 
-  const matched = routes.find(context.request.method, (context as { route?: string }).route);
+  const matched = routes.match(context);
 
   for (const middleware of matched?.middlewares ?? []) {
     const answer = await enter(context, middleware, routes);

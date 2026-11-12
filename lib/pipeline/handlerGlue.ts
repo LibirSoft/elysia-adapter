@@ -4,7 +4,7 @@ import { carried } from '../errors';
 import { takeStream } from '../stream';
 import { fillValidatedInput } from '../validation/contract';
 import { type RouteTable, wrapperOf } from './routes';
-import { stateOf } from './state';
+import { stagedSet, stateOf } from './state';
 
 export type StreamFailure = (error: unknown, context: ElysiaContext) => Promise<Response>;
 
@@ -23,7 +23,7 @@ export function createHandlerGlue(
 
       const call = () => handler(wrapper);
       const result = await (state.run ? state.run(call) : call());
-      const set = context.set as { status?: number | string; headers: Record<string, string> };
+      const set = stagedSet(context);
       const placeholder = result as Response;
       const fail = streamFailure
         ? (error: unknown) => {

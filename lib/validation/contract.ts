@@ -54,7 +54,7 @@ export function createContractTranslator(routes: RouteTable) {
   return (error: unknown, context: ElysiaContext): unknown => {
     if (!(error instanceof ValidationError)) return error;
 
-    const contract = routes.find(context.request.method, (context as { route?: string }).route)?.contract;
+    const contract = routes.match(context)?.contract;
 
     if (!contract) return error;
 

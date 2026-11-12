@@ -11,6 +11,7 @@ import type { Server } from 'bun';
 import { Elysia } from 'elysia';
 import type { Context } from './defaults/Context';
 import type { FeatureDeps } from './pipeline/deps';
+import { normalizeLeadingSlash } from './utils/paths';
 import {
   type BunWebsocketOptions,
   prepareWebsocketOptions,
@@ -61,7 +62,7 @@ export class ElysiaWebsocketAdapter extends AsenaWebsocketAdapter {
 
     for (const route of routes) {
       const service = route.websocketService as Service;
-      const path = route.path.startsWith('/') ? route.path : `/${route.path}`;
+      const path = normalizeLeadingSlash(route.path);
       const plugin = new Elysia();
 
       this.registerWebSocket(service);
