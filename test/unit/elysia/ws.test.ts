@@ -160,6 +160,35 @@ describe('Elysia 1.4.32 .ws()', () => {
     expect(codes).toEqual([undefined]);
   });
 
+  it('[B39] a .ws() declared on a plugin does not see the onError hooks of the app that uses it: a throw vanishes', async () => {
+    const codes: unknown[] = [];
+    let thrown = 0;
+    const app = listen(
+      new Elysia()
+        .onError(({ code }) => {
+          codes.push(code);
+
+          return 'from onError';
+        })
+        .use(
+          new Elysia().ws('/ws', {
+            message() {
+              thrown += 1;
+              throw new Error('boom');
+            },
+          }),
+        ),
+    );
+    const client = await connect(wsUrl(app, '/ws'));
+
+    client.send('x');
+    await waitFor(() => thrown === 1);
+    await client.expectNoMessage(100);
+
+    expect(codes).toEqual([]);
+    expect(client.readyState).toBe(WebSocket.OPEN);
+  });
+
   it('[B39] an upgrade to an unknown path and a plain GET on a ws path end as NOT_FOUND', async () => {
     const codes: unknown[] = [];
     const app = listen(
