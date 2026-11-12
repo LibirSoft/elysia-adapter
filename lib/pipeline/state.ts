@@ -21,7 +21,7 @@ export interface RequestState {
   jar?: Promise<unknown>;
   input: ValidatedInput<any>;
   headers?: Record<string, string>;
-  query?: Record<string, string | string[]>;
+  query?: Record<string, unknown>;
   params?: Record<string, string>;
   body?: unknown;
   retained?: Request;

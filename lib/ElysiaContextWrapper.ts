@@ -8,7 +8,6 @@ import type {
 } from '@asenajs/asena/adapter';
 import type { Context as ElysiaContext } from 'elysia';
 import { parseCookie } from 'elysia/cookies';
-import { parseQueryFromURL } from 'elysia/parse-query';
 import { signCookie, unsignCookie } from 'elysia/utils';
 import { appendStaged, type StagedHeaders, stagedSet, stateOf, type RequestState } from './pipeline/state';
 import { createStream, type StreamCallback, type StreamErrorCallback } from './stream';
@@ -37,16 +36,6 @@ function headerMap(request: Request): Record<string, string> {
   });
 
   return headers;
-}
-
-function queryOf(url: string): Record<string, string | string[]> {
-  const start = url.indexOf('?') + 1;
-
-  if (start === 0) return {};
-
-  const keys = Object.keys(parseQueryFromURL(url, start));
-
-  return parseQueryFromURL(url, start, Object.fromEntries(keys.map((key) => [key, 1 as const])));
 }
 
 function text(value: unknown): string {
@@ -269,8 +258,8 @@ export class ElysiaContextWrapper<I extends InputMap = Record<never, never>> imp
     return (this._state.retained ?? this.req).clone();
   }
 
-  private queries(): Record<string, string | string[]> {
-    return (this._state.query ??= queryOf(this.req.url));
+  private queries(): Record<string, unknown> {
+    return this._state.query ?? this._context.query ?? {};
   }
 
   private async jar(): Promise<Jar> {

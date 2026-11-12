@@ -81,7 +81,7 @@ describe('ElysiaContextWrapper on a listening adapter', () => {
     expect(await response.json()).toEqual({ type: 'text/plain;charset=utf-8', text: 'hello' });
   });
 
-  it("keeps every value of a repeated query key through Elysia's parseQueryFromURL, where context.query keeps the last (B31)", async () => {
+  it("reads Elysia's context.query, so a repeated query key keeps only its last value (B31)", async () => {
     const app = await startAdapter((adapter) => {
       adapter.registerRoute(
         route('GET', '/q', async (ctx) =>
@@ -96,12 +96,27 @@ describe('ElysiaContextWrapper on a listening adapter', () => {
     });
 
     expect(await (await app.fetch('/q?name=ada&color=red&color=blue&tags=a,b&sp=a+b&blank=')).json()).toEqual({
-      all: ['red', 'blue'],
-      every: { name: 'ada', color: ['red', 'blue'], tags: 'a,b', sp: 'a b', blank: '' },
+      all: ['blue'],
+      every: { name: 'ada', color: 'blue', tags: 'a,b', sp: 'a b', blank: '' },
       one: 'blue',
       missing: [],
     });
     expect(await (await app.fetch('/q')).json()).toEqual({ all: [], every: {}, missing: [] });
+  });
+
+  it('returns a query value that starts with [ as its raw string, never split or truncated', async () => {
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(
+        route('GET', '/q', async (ctx) =>
+          json({ one: await ctx.getQuery('q'), all: await ctx.getQueryAll('q'), every: ctx.getAllQueries() }),
+        ),
+      );
+    });
+    const read = async (query: string) => (await app.fetch(`/q?${query}`)).json();
+
+    expect(await read('q=[abc')).toEqual({ one: '[abc', all: ['[abc'], every: { q: '[abc' } });
+    expect(await read('q=[1,2]')).toEqual({ one: '[1,2]', all: ['[1,2]'], every: { q: '[1,2]' } });
+    expect(await read('q=%5Bdraft%5D')).toEqual({ one: '[draft]', all: ['[draft]'], every: { q: '[draft]' } });
   });
 
   it('reads a JSON-looking cookie as the re-serialised value the jar parsed, not its original text (B33); round-trips a signed cookie', async () => {

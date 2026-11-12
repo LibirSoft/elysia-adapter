@@ -8,8 +8,6 @@
     "P1.context.006",
     "P1.context.007",
     "P1.context.010",
-    "P1.context.011",
-    "P1.context.012",
     "P1.context.013",
     "P1.context.020",
     "P1.context.021",
@@ -39,6 +37,22 @@
       "reason": "Elysia's default JSON parser raises ParseError for a whitespace-only application/json body (B34). The adapter's global parse hook runs first, but the E2 design that returns {} from it for such a body takes Elysia's parse step over for application/json, a content type Elysia already parses (E3 under section 3.3), so it was rejected. The getBody contract states no empty-body rule",
       "evidence": "test/unit/elysia/input.test.ts",
       "finding": "SE-context-01",
+      "symptom": "assertion"
+    },
+    "P1.context.011": {
+      "class": "ELYSIA-LIMIT",
+      "level": "E1",
+      "reason": "on a route without a query contract (the scenario's), context.query keeps only the last value of a repeated key (B31); every value is only reachable by parsing the query string again outside Elysia's query stage, which plan section 3.3 lists as E3 (re-parsing the query to recover what context.query dropped). A query contract switches Elysia to its Standard Schema parser, which collects repeats but splits commas (SE-validation-05)",
+      "evidence": "test/unit/elysia/input.test.ts",
+      "finding": "SE-context-02",
+      "symptom": "assertion"
+    },
+    "P1.context.012": {
+      "class": "ELYSIA-LIMIT",
+      "level": "E1",
+      "reason": "context.query keeps only the last value of a repeated key (B31), so getAllQueries has no array to report; same cause as P1.context.011",
+      "evidence": "test/unit/elysia/input.test.ts",
+      "finding": "SE-context-02",
       "symptom": "assertion"
     }
   },

@@ -182,7 +182,7 @@ describe('route context contracts on Elysia schemas', () => {
     ).not.toThrow();
   });
 
-  it('on a route with a query contract, validates what Elysia’s Standard Schema parser shaped but the getters read the raw strings (B35)', async () => {
+  it('on a route with a query contract, reads the query as Elysia’s Standard Schema parser shaped it (B35)', async () => {
     const read = async (ctx: any) =>
       ctx.send({ one: await ctx.getQuery('q'), every: await ctx.getQueryAll('q'), all: ctx.getAllQueries() });
     const text = schema(
@@ -202,7 +202,11 @@ describe('route context contracts on Elysia schemas', () => {
     });
 
     expect(await (await app.fetch('/plain?q=a,b')).json()).toEqual({ one: 'a,b', every: ['a,b'], all: { q: 'a,b' } });
-    expect(await (await app.fetch('/any?q=a,b')).json()).toEqual({ one: 'a,b', every: ['a,b'], all: { q: 'a,b' } });
+    expect(await (await app.fetch('/any?q=a,b')).json()).toEqual({
+      one: 'b',
+      every: ['a', 'b'],
+      all: { q: ['a', 'b'] },
+    });
     expect(await (await app.fetch('/any?q=x&q=y')).json()).toEqual({
       one: 'y',
       every: ['x', 'y'],
