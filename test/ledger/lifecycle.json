@@ -8,6 +8,7 @@
     "P1.lifecycle.006",
     "P1.lifecycle.010",
     "P1.lifecycle.011",
+    "P1.lifecycle.020",
     "P1.lifecycle.030",
     "P1.lifecycle.031",
     "P1.lifecycle.032",
@@ -19,7 +20,5 @@
   ],
   "skip": {},
   "red": {},
-  "pending": {
-    "P1.lifecycle.020": "WP-05"
-  }
+  "pending": {}
 }

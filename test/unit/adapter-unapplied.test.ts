@@ -61,7 +61,7 @@ describe('ElysiaAdapter parts the skeleton does not apply yet', () => {
     expect(warning).not.toContain('middleware');
     expect(warning).toContain('validator on POST /checked (WP-06)');
     expect(warning).toContain('context contract on GET /contract (WP-06)');
-    expect(warning).toContain('onError handler (WP-05)');
-    expect(warning).toContain('onNotFound handler (WP-05)');
+    expect(warning).not.toContain('onError');
+    expect(warning).not.toContain('onNotFound');
   });
 });

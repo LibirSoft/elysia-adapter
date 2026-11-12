@@ -63,7 +63,8 @@ Every fail is `pending` in the ledger under the work order that owns it; none is
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | WP-02 walking skeleton | `7bd1afb` | 256 | 64 | 177 | 15 | 2 | 2.7 s |
 | WP-03 context surface | `b6b5e61` | 256 | 83 | 158 | 15 | 2 | 2.8 s |
-| WP-04 middleware bridge | WP-04 commit | 256 | 98 | 143 | 15 | 2 | 2.8 s |
+| WP-04 middleware bridge | `e21447d` | 256 | 98 | 143 | 15 | 2 | 2.8 s |
+| WP-05 errors and not-found | WP-05 commit | 256 | 145 | 96 | 15 | 0 | 2.9 s |
 
 "Bun errors" are the "Unhandled error between tests" Bun reports; both come from `P1.exceptions.033.null` /
 `.undefined` (see section 5).

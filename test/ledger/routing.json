@@ -17,6 +17,8 @@
     "P1.routing.025",
     "P1.routing.030",
     "P1.routing.040",
+    "P1.routing.050",
+    "P1.routing.051",
     "P1.routing.052",
     "P1.routing.053",
     "P1.routing.060",
@@ -35,8 +37,5 @@
       "symptom": "assertion"
     }
   },
-  "pending": {
-    "P1.routing.050": "WP-05",
-    "P1.routing.051": "WP-05"
-  }
+  "pending": {}
 }

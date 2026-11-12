@@ -3,6 +3,7 @@ import type { BaseMiddleware } from '@asenajs/asena/adapter';
 import type { GlobalMiddlewareRouteConfig } from '@asenajs/asena/server/config';
 import { shouldApplyMiddleware } from '@asenajs/asena/utils';
 import { type Context as ElysiaContext, status } from 'elysia';
+import { carried } from '../errors';
 import { type RouteTable, wrapperOf } from './routes';
 import { peekState, type Runner, stateOf } from './state';
 
@@ -94,45 +95,48 @@ export function createEntryHook(
   routes: RouteTable,
   config?: GlobalMiddlewareRouteConfig,
 ) {
-  return async (context: ElysiaContext) => {
-    if (config && !shouldApplyMiddleware(context.path, config)) return;
+  return (context: ElysiaContext) =>
+    carried(async () => {
+      if (config && !shouldApplyMiddleware(context.path, config)) return;
 
-    const answer = await enter(context, middleware, routes);
+      const answer = await enter(context, middleware, routes);
 
-    if (!answer) return;
+      if (!answer) return;
 
-    const final = await unwind(context, answer);
+      const final = await unwind(context, answer);
 
-    return status(final.status as never, final) as never;
-  };
+      return status(final.status as never, final) as never;
+    });
 }
 
 export function createUnwindHook() {
-  return async (context: ElysiaContext & { responseValue?: unknown }) => {
-    const state = peekState(context);
+  return (context: ElysiaContext & { responseValue?: unknown }) => carried(() => unwindAfterHandle(context));
+}
 
-    if (!state || state.frames.length === 0) return;
+async function unwindAfterHandle(context: ElysiaContext & { responseValue?: unknown }): Promise<unknown> {
+  const state = peekState(context);
 
-    const value = context.responseValue;
+  if (!state || state.frames.length === 0) return undefined;
 
-    if (value instanceof Response) {
-      const final = await unwind(context, value);
+  const value = context.responseValue;
 
-      return final === value ? undefined : final;
-    }
+  if (value instanceof Response) {
+    const final = await unwind(context, value);
 
-    const set = context.set as { status?: number | string; headers: Record<string, string> };
-    const placeholder = new Response(null, { status: typeof set.status === 'number' ? set.status : 200 });
-    const final = await unwind(context, placeholder);
+    return final === value ? undefined : final;
+  }
 
-    if (final !== placeholder) return final;
+  const set = context.set as { status?: number | string; headers: Record<string, string> };
+  const placeholder = new Response(null, { status: typeof set.status === 'number' ? set.status : 200 });
+  const final = await unwind(context, placeholder);
 
-    placeholder.headers.forEach((value, key) => {
-      set.headers[key] = value;
-    });
+  if (final !== placeholder) return final;
 
-    return undefined;
-  };
+  placeholder.headers.forEach((value, key) => {
+    set.headers[key] = value;
+  });
+
+  return undefined;
 }
 
 export function drain(context: ElysiaContext): void {

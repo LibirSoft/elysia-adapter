@@ -6,7 +6,7 @@ Owner: stage 2 (WP-03; `.007`, `.040`, `.041`, `.045` need the bridge of WP-04, 
 
 | Registered | Pass | Skip | Red | Pending |
 | --- | --- | --- | --- | --- |
-| 31 | 26 | 0 | 3 | 2 |
+| 31 | 28 | 0 | 3 | 0 |
 
 Red: `P1.context.008` (OVERSPEC), `P1.context.011` and `.012` (ELYSIA-LIMIT, one cause).
 

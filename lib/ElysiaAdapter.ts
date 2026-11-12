@@ -168,9 +168,6 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
       if (route.staticServe) unapplied.push(`static serve on ${label} (WP-09)`);
     }
 
-    if (this.errorHandler) unapplied.push('onError handler (WP-05)');
-    if (this.notFoundHandler) unapplied.push('onNotFound handler (WP-05)');
-
     if (unapplied.length === 0) return;
 
     this.logger.warn(
@@ -188,7 +185,15 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
     const routes = new RouteTable();
     const globals = [...this.globalMiddlewares];
 
-    app.onError(createErrorGlue({ logger: this.logger, routes, globals }));
+    app.onError(
+      createErrorGlue({
+        logger: this.logger,
+        routes,
+        globals,
+        errorHandler: this.errorHandler,
+        notFoundHandler: this.notFoundHandler,
+      }),
+    );
 
     for (const { path, bundle } of this.htmlRoutes) {
       app.get(path, bundle as never);

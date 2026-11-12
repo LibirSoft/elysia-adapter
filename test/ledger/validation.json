@@ -1,5 +1,5 @@
 {
-  "pass": ["P1.validation.027"],
+  "pass": ["P1.validation.023", "P1.validation.027"],
   "skip": {
     "P1.validation.001": "optional.zodValidator",
     "P1.validation.002": "optional.zodValidator",
@@ -18,7 +18,6 @@
     "P1.validation.020": "WP-06",
     "P1.validation.021": "WP-06",
     "P1.validation.022": "WP-06",
-    "P1.validation.023": "WP-06",
     "P1.validation.024": "WP-06",
     "P1.validation.025": "WP-06",
     "P1.validation.026": "WP-06",

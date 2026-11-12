@@ -1,21 +1,25 @@
 {
-  "pass": ["P1.errors.010", "P1.errors.020", "P1.errors.021"],
+  "pass": [
+    "P1.errors.001",
+    "P1.errors.002",
+    "P1.errors.003",
+    "P1.errors.010",
+    "P1.errors.011",
+    "P1.errors.012",
+    "P1.errors.013",
+    "P1.errors.014",
+    "P1.errors.015",
+    "P1.errors.020",
+    "P1.errors.021",
+    "P1.errors.022",
+    "P1.errors.030",
+    "P1.errors.040"
+  ],
   "skip": {
     "P1.errors.042": "optional.zodValidator"
   },
   "red": {},
   "pending": {
-    "P1.errors.001": "WP-05",
-    "P1.errors.002": "WP-05",
-    "P1.errors.003": "WP-05",
-    "P1.errors.011": "WP-05",
-    "P1.errors.012": "WP-05",
-    "P1.errors.013": "WP-05",
-    "P1.errors.014": "WP-05",
-    "P1.errors.015": "WP-05",
-    "P1.errors.022": "WP-05",
-    "P1.errors.030": "WP-05",
-    "P1.errors.040": "WP-05",
-    "P1.errors.041": "WP-05"
+    "P1.errors.041": "WP-06"
   }
 }
