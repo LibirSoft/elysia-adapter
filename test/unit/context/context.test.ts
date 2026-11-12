@@ -81,20 +81,27 @@ describe('ElysiaContextWrapper on a listening adapter', () => {
     expect(await response.json()).toEqual({ type: 'text/plain;charset=utf-8', text: 'hello' });
   });
 
-  it('keeps only the last value of a repeated query key (B31)', async () => {
+  it("keeps every value of a repeated query key through Elysia's parseQueryFromURL, where context.query keeps the last (B31)", async () => {
     const app = await startAdapter((adapter) => {
       adapter.registerRoute(
         route('GET', '/q', async (ctx) =>
-          json({ all: await ctx.getQueryAll('color'), every: ctx.getAllQueries(), one: await ctx.getQuery('color') }),
+          json({
+            all: await ctx.getQueryAll('color'),
+            every: ctx.getAllQueries(),
+            one: await ctx.getQuery('color'),
+            missing: await ctx.getQueryAll('nope'),
+          }),
         ),
       );
     });
 
-    expect(await (await app.fetch('/q?color=red&color=blue')).json()).toEqual({
-      all: ['blue'],
-      every: { color: 'blue' },
+    expect(await (await app.fetch('/q?name=ada&color=red&color=blue&tags=a,b&sp=a+b&blank=')).json()).toEqual({
+      all: ['red', 'blue'],
+      every: { name: 'ada', color: ['red', 'blue'], tags: 'a,b', sp: 'a b', blank: '' },
       one: 'blue',
+      missing: [],
     });
+    expect(await (await app.fetch('/q')).json()).toEqual({ all: [], every: {}, missing: [] });
   });
 
   it('reads a JSON-looking cookie as the re-serialised value the jar parsed, not its original text (B33); round-trips a signed cookie', async () => {

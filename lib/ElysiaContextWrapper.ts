@@ -8,8 +8,9 @@ import type {
 } from '@asenajs/asena/adapter';
 import type { Context as ElysiaContext } from 'elysia';
 import { parseCookie } from 'elysia/cookies';
+import { parseQueryFromURL } from 'elysia/parse-query';
 import { signCookie, unsignCookie } from 'elysia/utils';
-import { stagedSet, stateOf, type RequestState } from './pipeline/state';
+import { appendStaged, type StagedHeaders, stagedSet, stateOf, type RequestState } from './pipeline/state';
 import { createStream, type StreamCallback, type StreamErrorCallback } from './stream';
 
 type Jar = Record<string, { value: unknown; set(options: Record<string, unknown>): unknown }>;
@@ -36,6 +37,16 @@ function headerMap(request: Request): Record<string, string> {
   });
 
   return headers;
+}
+
+function queryOf(url: string): Record<string, string | string[]> {
+  const start = url.indexOf('?') + 1;
+
+  if (start === 0) return {};
+
+  const keys = Object.keys(parseQueryFromURL(url, start));
+
+  return parseQueryFromURL(url, start, Object.fromEntries(keys.map((key) => [key, 1 as const])));
 }
 
 function text(value: unknown): string {
@@ -198,11 +209,7 @@ export class ElysiaContextWrapper<I extends InputMap = Record<never, never>> imp
   }
 
   public appendResponseHeader(key: string, value: string): void {
-    const headers = this.stagedHeaders();
-    const name = key.toLowerCase();
-    const current = headers[name];
-
-    headers[name] = current === undefined ? value : `${current}, ${value}`;
+    appendStaged(this.stagedHeaders(), key, value);
   }
 
   public stream(
@@ -262,8 +269,8 @@ export class ElysiaContextWrapper<I extends InputMap = Record<never, never>> imp
     return (this._state.retained ?? this.req).clone();
   }
 
-  private queries(): Record<string, unknown> {
-    return this._state.query ?? this._context.query ?? {};
+  private queries(): Record<string, string | string[]> {
+    return (this._state.query ??= queryOf(this.req.url));
   }
 
   private async jar(): Promise<Jar> {
@@ -276,7 +283,7 @@ export class ElysiaContextWrapper<I extends InputMap = Record<never, never>> imp
     return this._state.jar as Promise<Jar>;
   }
 
-  private stagedHeaders(): Record<string, string> {
+  private stagedHeaders(): StagedHeaders {
     return stagedSet(this._context).headers;
   }
 }

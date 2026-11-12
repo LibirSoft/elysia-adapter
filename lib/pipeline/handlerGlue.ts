@@ -4,7 +4,7 @@ import { carried } from '../errors';
 import { takeStream } from '../stream';
 import { fillValidatedInput } from '../validation/contract';
 import { type RouteTable, wrapperOf } from './routes';
-import { stagedSet, stateOf } from './state';
+import { stagedSet, stageHeaders, stateOf, unstageHeaders } from './state';
 
 export type StreamFailure = (error: unknown, context: ElysiaContext) => Promise<Response>;
 
@@ -27,9 +27,7 @@ export function createHandlerGlue(
       const placeholder = result as Response;
       const fail = streamFailure
         ? (error: unknown) => {
-            placeholder.headers.forEach((value, key) => {
-              if (set.headers[key] === value) delete set.headers[key];
-            });
+            unstageHeaders(set.headers, placeholder);
 
             return streamFailure(error, context);
           }
@@ -40,9 +38,7 @@ export function createHandlerGlue(
 
       state.streamed = placeholder;
       set.status = placeholder.status;
-      placeholder.headers.forEach((value, key) => {
-        set.headers[key] = value;
-      });
+      stageHeaders(set.headers, placeholder);
 
       return stream;
     });

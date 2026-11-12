@@ -460,4 +460,74 @@ describe('the middleware bridge', () => {
 
     expect(await (await app.fetch('/plain/y')).text()).toBe('plain');
   });
+
+  it('keeps every Set-Cookie a middleware appends on res, before or after next()', async () => {
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(
+        route('GET', '/before', (ctx) => ctx.send('x'), {
+          middlewares: [
+            middleware(async (ctx: AsenaContext<any, any>, next) => {
+              ctx.res.headers.append('set-cookie', 'a=1');
+              ctx.res.headers.append('set-cookie', 'b=2');
+              await next();
+            }),
+          ],
+        }),
+      );
+      adapter.registerRoute(
+        route('GET', '/after', (() => ({ ok: true })) as never, {
+          middlewares: [
+            middleware(async (ctx: AsenaContext<any, any>, next) => {
+              await next();
+              ctx.res.headers.append('set-cookie', 'c=3');
+              ctx.res.headers.append('set-cookie', 'd=4');
+            }),
+          ],
+        }),
+      );
+      adapter.registerRoute(
+        route('GET', '/stream', (ctx: AsenaContext<any, any>) => ctx.streamText(async (s) => s.write('t')), {
+          middlewares: [
+            middleware(async (ctx: AsenaContext<any, any>, next) => {
+              ctx.res.headers.append('set-cookie', 'e=5');
+              await next();
+              ctx.res.headers.append('set-cookie', 'f=6');
+            }),
+          ],
+        }),
+      );
+    });
+
+    expect((await app.fetch('/before')).headers.getSetCookie()).toEqual(['a=1', 'b=2']);
+    expect((await app.fetch('/after')).headers.getSetCookie()).toEqual(['c=3', 'd=4']);
+
+    const streamed = await app.fetch('/stream');
+
+    expect([await streamed.text(), streamed.headers.getSetCookie()]).toEqual(['t', ['e=5', 'f=6']]);
+  });
+
+  it('merges res headers into the staged ones instead of replacing them', async () => {
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(
+        route('GET', '/merged', (ctx) => ctx.send('x'), {
+          middlewares: [
+            middleware(async (ctx: AsenaContext<any, any>, next) => {
+              ctx.appendResponseHeader('Vary', 'Origin');
+              ctx.appendResponseHeader('Set-Cookie', 'a=1');
+              ctx.res.headers.append('vary', 'Accept');
+              ctx.res.headers.append('set-cookie', 'b=2');
+              await next();
+              ctx.appendResponseHeader('Set-Cookie', 'c=3');
+            }),
+          ],
+        }),
+      );
+    });
+    const response = await app.fetch('/merged');
+
+    expect([response.headers.get('vary'), response.headers.getSetCookie()]).toEqual([
+      'Origin, Accept',
+      ['a=1', 'b=2', 'c=3'],
+    ]);
+  });
 });

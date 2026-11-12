@@ -15,7 +15,6 @@ export function createRequestEntry(routes: RouteTable) {
     if (state.entered) return;
 
     state.headers = context.headers;
-    state.query = context.query;
     state.params = context.params;
     state.body = context.body;
     state.entered = true;

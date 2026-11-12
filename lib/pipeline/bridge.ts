@@ -6,7 +6,7 @@ import { type Context as ElysiaContext, status } from 'elysia';
 import { carried } from '../errors';
 import { isPendingStream, MISPLACED_STREAM_MESSAGE } from '../stream';
 import { type RouteTable, wrapperOf } from './routes';
-import { peekState, type Runner, stagedSet, stateOf } from './state';
+import { peekState, type Runner, stagedSet, stageHeaders, stateOf } from './state';
 
 export interface GlobalMiddleware {
   middleware: BaseMiddleware<any>;
@@ -148,11 +148,7 @@ async function unwindAfterHandle(context: ElysiaContext & { responseValue?: unkn
 }
 
 function stage(context: ElysiaContext, response: Response): void {
-  const { headers } = stagedSet(context);
-
-  response.headers.forEach((value, key) => {
-    headers[key] = value;
-  });
+  stageHeaders(stagedSet(context).headers, response);
 }
 
 export function drain(context: ElysiaContext): void {
