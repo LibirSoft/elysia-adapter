@@ -144,6 +144,77 @@ for (const validatorCache of [true, false]) {
       expect([ok.status, await ok.json()]).toEqual([200, { page: '2' }]);
     });
 
+    it('rejects a non-numeric path parameter under a coercing schema with 400; getParam keeps the raw string', async () => {
+      const app = await startAdapter((adapter) => {
+        for (const [path, schema] of [
+          ['/numeric/:id', t.Numeric()],
+          ['/number/:id', t.Number()],
+        ] as const) {
+          adapter.registerRoute(
+            route('GET', path, (ctx) => ctx.send({ id: ctx.getParam('id') }), {
+              validator: validator({ param: () => t.Object({ id: schema }) }),
+              validatorCache,
+            }),
+          );
+        }
+      });
+
+      for (const base of ['/numeric', '/number']) {
+        const ok = await app.fetch(`${base}/5`);
+
+        expect({ base, status: ok.status, body: await ok.json() }).toEqual({ base, status: 200, body: { id: '5' } });
+        expect({ base, status: (await app.fetch(`${base}/abc`)).status }).toEqual({ base, status: 400 });
+      }
+    });
+
+    it('rejects a non-numeric header under a coercing schema with 400; headers keep the raw string', async () => {
+      const app = await startAdapter((adapter) => {
+        adapter.registerRoute(
+          route('GET', '/count', (ctx) => ctx.send({ count: ctx.headers['x-count'] }), {
+            validator: validator({ header: () => t.Object({ 'x-count': t.Numeric() }) }),
+            validatorCache,
+          }),
+        );
+      });
+      const ok = await app.fetch('/count', { headers: { 'x-count': '5' } });
+
+      expect([ok.status, await ok.json()]).toEqual([200, { count: '5' }]);
+      expect((await app.fetch('/count', { headers: { 'x-count': 'abc' } })).status).toBe(400);
+    });
+
+    it('accepts one or many values for an array query property, as a route query schema does', async () => {
+      const app = await startAdapter((adapter) => {
+        adapter.registerRoute(
+          route('GET', '/tags', (ctx) => ctx.send('ok'), {
+            validator: validator({ query: () => t.Object({ tags: t.Array(t.String()) }) }),
+            validatorCache,
+          }),
+        );
+      });
+
+      expect((await app.fetch('/tags?tags=a')).status).toBe(200);
+      expect((await app.fetch('/tags?tags=a&tags=b')).status).toBe(200);
+      expect((await app.fetch('/tags?tags=a,b')).status).toBe(200);
+      expect((await app.fetch('/tags')).status).toBe(400);
+    });
+
+    it('decodes a JSON object query property, as a route query schema does', async () => {
+      const app = await startAdapter((adapter) => {
+        adapter.registerRoute(
+          route('GET', '/filter', (ctx) => ctx.send('ok'), {
+            validator: validator({ query: () => t.Object({ f: t.Object({ a: t.Number() }) }) }),
+            validatorCache,
+          }),
+        );
+      });
+
+      expect((await app.fetch(`/filter?f=${encodeURIComponent('{"a":1}')}`)).status).toBe(200);
+      const bad = await app.fetch(`/filter?f=${encodeURIComponent('{"a":"x"}')}`);
+
+      expect(bad.status).toBe(400);
+      expect(((await bad.json()) as { target: string }).target).toBe('query');
+    });
+
     it('rejects a form body without the field with 400; getParseBody answers the validated form', async () => {
       const calls = { handler: 0 };
       const app = await startAdapter((adapter) =>

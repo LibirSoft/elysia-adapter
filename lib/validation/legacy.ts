@@ -1,7 +1,15 @@
 import { type BaseValidator, type InputTarget, VALIDATOR_METHODS, type ValidatorHandler } from '@asenajs/asena/adapter';
 import type { ServerLogger } from '@asenajs/asena/logger';
-import { type Context as ElysiaContext, getSchemaValidator, ValidationError as ElysiaValidationError } from 'elysia';
-import { applySchemaDefaults, cloneSchemaInput, type ElysiaTypeCheck } from 'elysia/schema';
+import { type Context as ElysiaContext, getSchemaValidator, t, ValidationError as ElysiaValidationError } from 'elysia';
+import { parseQueryFromURL } from 'elysia/parse-query';
+import {
+  applySchemaDefaults,
+  cloneSchemaInput,
+  type ElysiaTypeCheck,
+  getSchemaProperties,
+  hasElysiaMeta,
+  hasType,
+} from 'elysia/schema';
 import { ValidationError } from '../errors';
 import { stateOf } from '../pipeline/state';
 import type { ValidationSchema } from '../types/ValidationSchema';
@@ -17,6 +25,7 @@ export interface LegacyValidatorOptions {
 }
 
 export interface LegacyRouteHook extends Partial<Record<ElysiaTarget, ValidationSchema>> {
+  transform?: (context: ElysiaContext) => void;
   beforeHandle?: (context: ElysiaContext) => void;
 }
 
@@ -91,32 +100,141 @@ async function resolveSchema(
   return schema;
 }
 
-function check(target: ElysiaTarget, schema: ValidationSchema, raw: unknown): unknown {
-  const validator: ElysiaTypeCheck<ValidationSchema> = getSchemaValidator(schema, {
-    dynamic: true,
-    normalize: true,
-    coerce: target !== 'body',
-  });
-  let value = cloneSchemaInput(raw);
+type ValidatorOptions = NonNullable<Parameters<typeof getSchemaValidator>[1]>;
+
+type Coercion = Extract<NonNullable<ValidatorOptions['additionalCoerce']>, unknown[]>[number];
+
+interface Structure {
+  properties?: Record<string, ValidationSchema>;
+  items?: ValidationSchema;
+}
+
+const objectString = (onlyFirst?: 'object'): Coercion => ({
+  from: t.Object({}),
+  to: (schema) => t.ObjectString((schema as Structure).properties ?? {}, schema),
+  excludeRoot: true,
+  ...(onlyFirst ? { onlyFirst } : {}),
+});
+
+const arrayOf = (wrap: typeof t.ArrayString, onlyFirst?: 'array', excludeRoot?: true): Coercion => ({
+  from: t.Array(t.Any()),
+  to: (schema) => wrap((schema as Structure).items ?? t.Any(), schema),
+  ...(onlyFirst ? { onlyFirst } : {}),
+  ...(excludeRoot ? { excludeRoot } : {}),
+});
+
+const STRING_TO_STRUCTURE: Coercion[] = [objectString(), arrayOf(t.ArrayString)];
+const QUERY_COERCIONS: Coercion[] = [objectString(), arrayOf(t.ArrayQuery)];
+const FORM_DATA_COERCIONS: Coercion[] = [objectString('object'), arrayOf(t.ArrayString, 'array', true)];
+const PRIMITIVE_ROOT_COERCIONS: Coercion[] = [
+  { from: t.Number(), to: (schema: object) => t.Numeric(schema), rootOnly: true },
+  { from: t.Boolean(), to: (schema: object) => t.BooleanString(schema), rootOnly: true },
+];
+
+function validatorOptions(target: ElysiaTarget, schema: ValidationSchema): ValidatorOptions {
+  switch (target) {
+    case 'headers':
+      return { dynamic: true, additionalProperties: true, coerce: true, additionalCoerce: STRING_TO_STRUCTURE };
+    case 'params':
+      return { dynamic: true, coerce: true, additionalCoerce: STRING_TO_STRUCTURE };
+    case 'query':
+      return { dynamic: true, normalize: true, coerce: true, additionalCoerce: QUERY_COERCIONS };
+    case 'body':
+      return {
+        dynamic: true,
+        normalize: true,
+        additionalCoerce:
+          hasType('File', schema) || hasType('Files', schema) ? FORM_DATA_COERCIONS : PRIMITIVE_ROOT_COERCIONS,
+      };
+  }
+}
+
+function parsedQuery(context: ElysiaContext, validator: ElysiaTypeCheck<ValidationSchema>): Record<string, unknown> {
+  const url = context.request.url;
+  const start = url.indexOf('?');
+
+  if (start === -1) return Object.create(null);
+
+  const arrays: Record<string, 1> = {};
+  const objects: Record<string, 1> = {};
+
+  for (const [key, value] of Object.entries(getSchemaProperties(validator.schema) ?? {})) {
+    if (hasElysiaMeta('ArrayQuery', value)) arrays[key] = 1;
+    if (hasElysiaMeta('ObjectString', value)) objects[key] = 1;
+  }
+
+  return parseQueryFromURL(url, start + 1, arrays, objects);
+}
+
+const decodeTargets = new WeakMap<object, ElysiaTarget>();
+
+function decode(target: ElysiaTarget, validator: ElysiaTypeCheck<ValidationSchema>, value: unknown): unknown {
+  try {
+    return validator.Decode(value);
+  } catch (error) {
+    const thrown =
+      (error as Error)?.constructor?.name === 'TransformDecodeError'
+        ? ((error as { error?: unknown }).error ?? new ElysiaValidationError(target, validator, value))
+        : error;
+
+    if (thrown instanceof ElysiaValidationError) decodeTargets.set(thrown, target);
+
+    throw thrown;
+  }
+}
+
+function check(target: ElysiaTarget, schema: ValidationSchema, context: ElysiaContext, raw: unknown): unknown {
+  const validator: ElysiaTypeCheck<ValidationSchema> = getSchemaValidator(schema, validatorOptions(target, schema));
+  const input =
+    target === 'query' ? parsedQuery(context, validator) : target === 'params' ? { ...(raw as object) } : raw;
+  let value = cloneSchemaInput(input);
 
   if (validator.hasDefault) value = applySchemaDefaults(validator, value, target !== 'body');
   if (validator.Clean) value = validator.Clean(value);
   if (!validator.Check(value)) throw new ElysiaValidationError(target, validator, value);
 
-  return validator.Decode(value);
+  return decode(target, validator, value);
+}
+
+function failingTarget(schemas: LegacyRouteHook, context: ElysiaContext): ElysiaTarget | undefined {
+  const state = stateOf(context);
+  const raw: Record<ElysiaTarget, unknown> = {
+    headers: state.headers,
+    params: state.params,
+    query: undefined,
+    body: state.body,
+  };
+
+  return ELYSIA_ORDER.find((target) => {
+    const schema = schemas[target];
+
+    if (!schema) return false;
+
+    try {
+      check(target, schema, context, raw[target]);
+
+      return false;
+    } catch {
+      return true;
+    }
+  });
 }
 
 function bodyInputOf(handlers: Handlers): InputTarget {
   return handlers.some(([key]) => key === 'json') ? 'body' : 'form';
 }
 
-function createTranslator(handlers: Handlers) {
+function createTranslator(handlers: Handlers, schemas: LegacyRouteHook) {
   const targets = new Map(handlers.map(([key]) => [ELYSIA_TARGET[key], key]));
 
-  return (error: unknown): unknown => {
+  return (error: unknown, context: ElysiaContext): unknown => {
     if (!(error instanceof ElysiaValidationError)) return error;
 
-    const target = targets.get(error.type as ElysiaTarget);
+    const elysiaTarget =
+      error.type === 'property'
+        ? (decodeTargets.get(error) ?? failingTarget(schemas, context))
+        : (error.type as ElysiaTarget);
+    const target = elysiaTarget && targets.get(elysiaTarget);
 
     return target ? new ValidationError(target, error) : error;
   };
@@ -140,6 +258,12 @@ async function cachedHook(handlers: Handlers, options: LegacyValidatorOptions): 
     if (schema) hook[ELYSIA_TARGET[key]] = schema;
   }
 
+  if (hook.params) {
+    hook.transform = (context) => {
+      context.params = { ...context.params };
+    };
+  }
+
   if (hook.body) {
     const input = bodyInputOf(handlers);
 
@@ -161,7 +285,7 @@ function perRequestValidation(handlers: Handlers, options: LegacyValidatorOption
       if (!schema) continue;
 
       const target = ELYSIA_TARGET[key];
-      const value = check(target, schema, context[target]);
+      const value = check(target, schema, context, context[target]);
 
       if (target === 'body') {
         context.body = value;
@@ -179,9 +303,15 @@ export async function prepareLegacyValidator(
 
   assertDeclarable(handlers, options.routeLabel);
 
-  const translate = createTranslator(handlers);
+  if (options.cache) {
+    const schemas = await cachedHook(handlers, options);
 
-  if (options.cache) return { schemas: await cachedHook(handlers, options), translate };
+    return { schemas, translate: createTranslator(handlers, schemas) };
+  }
 
-  return { schemas: {}, perRequest: perRequestValidation(handlers, options), translate };
+  return {
+    schemas: {},
+    perRequest: perRequestValidation(handlers, options),
+    translate: createTranslator(handlers, {}),
+  };
 }

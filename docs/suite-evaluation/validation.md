@@ -129,15 +129,21 @@ unchanged (10 `skip`). Coverage is this repo's unit tests, mapped id by id in `c
 | --- | --- | --- | --- | --- | --- |
 | validate the five targets, `validatorCache` on | E1 | the resolved TypeBox schemas go into the route's `{ body, query, params, headers }` (`json` / `form` -> `body`, `param` -> `params`, `header` -> `headers`); Elysia validates, strips unknown properties, applies defaults, coerces query / params / headers and replaces the context values (B35) | factories resolved once in `prepareLegacyValidator`, at start | - | - |
 | the validated body reaches `getBody` / `getParseBody`, `validatorCache` on | E2 | the route-local `beforeHandle` runs after Elysia validated (B21) | it copies `context.body` into core's `ValidatedInput` (`body` for `json`, `form` for `form`), which both getters read first | the wrapper's raw snapshot is taken in the global `derive`, before validation | - |
-| `validatorCache: false` | E2 | Elysia's exported `getSchemaValidator` (`elysia/schema`'s `applySchemaDefaults`, `cloneSchemaInput`) | a route `derive` after the route's middlewares resolves each factory per request and runs Elysia's own steps in Elysia's target order (headers, params, query, body): defaults, `Clean`, `Check`, `Decode`; `coerce` for every target but the body; a failure throws Elysia's `ValidationError`; the validated body replaces `context.body` and fills `ValidatedInput` | a route schema is compiled once per route, so a schema chosen per request cannot be handed to Elysia (`legacy.test.ts` "validatorCache: false resolves the schema on every request ...") | TypeBox `Value.Check` / `TypeCompiler` directly |
+| `validatorCache: false` | E2 | Elysia's exported `getSchemaValidator` (`elysia/schema`'s `applySchemaDefaults`, `cloneSchemaInput`, `getSchemaProperties`, `hasElysiaMeta`, `hasType`; `elysia/parse-query`'s `parseQueryFromURL`) | a route `derive` after the route's middlewares resolves each factory per request and runs Elysia's own steps in Elysia's target order (headers, params, query, body): defaults, `Clean`, `Check`, `Decode`, with the per-target options a route passes (query: `ArrayQuery` / `ObjectString` coercions and a query re-parsed with the array / object keys of the coerced schema; params and headers: `ArrayString` / `ObjectString`, headers with `additionalProperties`; body: root `Numeric` / `BooleanString`, or the form-data coercions for a `t.File` schema); a `TransformDecodeError` is unwrapped as Elysia's route does; a failure throws Elysia's `ValidationError`; the validated body replaces `context.body` and fills `ValidatedInput` | a route schema is compiled once per route, so a schema chosen per request cannot be handed to Elysia (`legacy.test.ts` "validatorCache: false resolves the schema on every request ..."). Elysia's coercion lists are not exported, so the adapter rebuilds the same four lists from `t` | TypeBox `Value.Check` / `TypeCompiler` directly |
+| a coercing `param` schema (`t.Numeric`, `t.Number`, ...) | E2 | a route-local `transform` (runs before validation) | cached: it replaces `context.params` with a plain copy; per request: the derive validates a copy | Elysia 1.4.32 on Bun 1.4.4 answers 500 (`TypeError: ... unconfigurable property`) because the default step redefines a property of Bun's params object (`typebox.test.ts` "a coercing params schema answers 500 on Bun ...", `SE-validation-09`) | - |
+| an invalid nested `ObjectString` / `ArrayString` value | E2 | Elysia rethrows the nested `ValidationError` with `type: 'property'`, which names no target | the translator resolves the target: per request from the target the derive was decoding; cached by re-running the route's schemas, in Elysia's order, over the raw snapshot and taking the first that fails | Elysia's error carries no route target (`legacy.test.ts` "decodes a JSON object query property ...") | - |
 | the adapter's `ValidationError` | E2 | Elysia's `ValidationError` (`.type`, `.all`, B35) | the route's own translator in the error glue maps `.type` to the Asena target and builds a core `HttpException(400)` with the `VALIDATION_ERROR` brand, `issues` from `.all` and `cause` = Elysia's error; it travels the normal error path, so `onError` / `@Catch(HttpException)` see it and the default answer is `{ error: 'Validation failed', target, issues }` | Elysia's own answer is 422 with its own body (`typebox.test.ts`) | - |
 | `json` and `form` on one route | E2 (refusal) | Elysia validates one body schema per route | the start fails, naming the route | - | pick the schema per media type and validate outside Elysia |
 | a `json` / `form` validator on GET / HEAD | E2 (refusal) | Elysia never validates a body on GET / HEAD (B35, `SE-validation-06`) | the start fails, naming the route, as for a contract | - | validate an empty body outside Elysia |
 
 ### Decisions pinned by tests (`test/unit/validation/legacy.test.ts`)
 
-- `getQuery` / `getParam` / `headers` keep the raw strings after a coercing schema; only the body getters answer the
-  validated value (the shape `P1.validation.003` expects of the zod reference).
+- `getQuery` / `getParam` / `headers` keep the raw strings after a coercing schema (`t.Numeric` query, `t.Numeric` /
+  `t.Number` param, `t.Numeric` header); only the body getters answer the validated value (the shape
+  `P1.validation.003` expects of the zod reference).
+- Both cache modes accept the same requests: an array query property takes `?tags=a`, `?tags=a&tags=b` and
+  `?tags=a,b`; an object query property takes a JSON object. The issues of an invalid nested value are relative to
+  that property (Elysia validates the nested schema on its own), under the property's target.
 - Unknown body properties are stripped and defaults applied in both cache modes (Elysia's `normalize` default).
 - A `json` validator validates whatever body Elysia parsed, whatever its media type: a urlencoded `name=ada` passes a
   `json` schema (`typebox.test.ts`: the route schema does the same). The legacy contract states no media-type rule.
@@ -177,3 +183,20 @@ unchanged (10 `skip`). Coverage is this repo's unit tests, mapped id by id in `c
 - Proposed change: assert `error`, `target` and a non-empty `issues` list in `errors.042`, as core's
   `ContractValidationError` envelope; assert `cause !== undefined` in `.006`; keep `.008` behind the zod flag.
 - Status: hypothesis (judged from the sources; the scenarios never ran against this adapter).
+
+#### SE-validation-09 (ELYSIA-LIMIT)
+
+- Observation: on Bun, a plain Elysia route with a coercing params schema (`t.Object({ id: t.Numeric() })`) answers
+  500 on every request, valid or not: the default step redefines a property of Bun's params object, which is not
+  configurable.
+- Evidence: `test/unit/elysia/typebox.test.ts` "a coercing params schema answers 500 on Bun ..." and "a route-local
+  transform that copies params ..." (Elysia 1.4.32, Bun 1.4.4).
+- Why it matters: an adapter that hands `param` schemas to Elysia as they are fails every numeric path parameter, and
+  only a test with a coercing param schema shows it.
+- Proposed change: none in the suite; the adapter copies params in a route-local `transform`. Report upstream.
+- Status: confirmed.
+
+## Shared-file edits
+
+- `test/unit/lifecycle/seams.test.ts` (outside WP-08's file list): its two "not implemented (WP-08)" expectations
+  are dropped, because the legacy validator seam is filled and no longer throws.

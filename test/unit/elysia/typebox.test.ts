@@ -52,6 +52,36 @@ describe('Elysia 1.4.32 with TypeBox route schemas', () => {
     expect([response.status, await response.json()]).toEqual([200, { name: 'ada' }]);
   });
 
+  it('a coercing params schema answers 500 on Bun: the default step cannot redefine a property of Bun params', async () => {
+    const errors: unknown[] = [];
+    const app = listen(
+      new Elysia()
+        .onError(({ error }) => {
+          errors.push(error);
+        })
+        .get('/n/:id', ({ params }) => params, { params: t.Object({ id: t.Numeric() }) }),
+    );
+
+    expect((await fetch(urlOf(app, '/n/5'))).status).toBe(500);
+    expect(errors[0]).toBeInstanceOf(TypeError);
+    expect(String(errors[0])).toContain('unconfigurable property');
+  });
+
+  it('a route-local transform that copies params into a plain object lets the coercing params schema run', async () => {
+    const app = listen(
+      new Elysia().get('/n/:id', ({ params }) => params, {
+        params: t.Object({ id: t.Numeric() }),
+        transform: (context) => {
+          context.params = { ...context.params };
+        },
+      }),
+    );
+    const ok = await fetch(urlOf(app, '/n/5'));
+
+    expect([ok.status, await ok.json()]).toEqual([200, { id: 5 }]);
+    expect((await fetch(urlOf(app, '/n/abc'))).status).toBe(422);
+  });
+
   it('a TypeBox schema carries the registered TypeBox.Kind symbol', () => {
     expect(Symbol.for('TypeBox.Kind') in t.Object({})).toBe(true);
   });
