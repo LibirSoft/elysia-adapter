@@ -120,4 +120,60 @@ global middleware must see `input` throw (`.031`).
 
 ## Legacy
 
-Filled by WP-08 (stage 3).
+The suite skips this section's scenarios (`P1.validation.001`-`.010`, `optional.zodValidator: false`); the ledger is
+unchanged (10 `skip`). Coverage is this repo's unit tests, mapped id by id in `capabilities-off.md`.
+
+### Elysia-first log
+
+| Behaviour | Level | Elysia mechanism | Glue | Why E1 failed (test) | E3 would do |
+| --- | --- | --- | --- | --- | --- |
+| validate the five targets, `validatorCache` on | E1 | the resolved TypeBox schemas go into the route's `{ body, query, params, headers }` (`json` / `form` -> `body`, `param` -> `params`, `header` -> `headers`); Elysia validates, strips unknown properties, applies defaults, coerces query / params / headers and replaces the context values (B35) | factories resolved once in `prepareLegacyValidator`, at start | - | - |
+| the validated body reaches `getBody` / `getParseBody`, `validatorCache` on | E2 | the route-local `beforeHandle` runs after Elysia validated (B21) | it copies `context.body` into core's `ValidatedInput` (`body` for `json`, `form` for `form`), which both getters read first | the wrapper's raw snapshot is taken in the global `derive`, before validation | - |
+| `validatorCache: false` | E2 | Elysia's exported `getSchemaValidator` (`elysia/schema`'s `applySchemaDefaults`, `cloneSchemaInput`) | a route `derive` after the route's middlewares resolves each factory per request and runs Elysia's own steps in Elysia's target order (headers, params, query, body): defaults, `Clean`, `Check`, `Decode`; `coerce` for every target but the body; a failure throws Elysia's `ValidationError`; the validated body replaces `context.body` and fills `ValidatedInput` | a route schema is compiled once per route, so a schema chosen per request cannot be handed to Elysia (`legacy.test.ts` "validatorCache: false resolves the schema on every request ...") | TypeBox `Value.Check` / `TypeCompiler` directly |
+| the adapter's `ValidationError` | E2 | Elysia's `ValidationError` (`.type`, `.all`, B35) | the route's own translator in the error glue maps `.type` to the Asena target and builds a core `HttpException(400)` with the `VALIDATION_ERROR` brand, `issues` from `.all` and `cause` = Elysia's error; it travels the normal error path, so `onError` / `@Catch(HttpException)` see it and the default answer is `{ error: 'Validation failed', target, issues }` | Elysia's own answer is 422 with its own body (`typebox.test.ts`) | - |
+| `json` and `form` on one route | E2 (refusal) | Elysia validates one body schema per route | the start fails, naming the route | - | pick the schema per media type and validate outside Elysia |
+| a `json` / `form` validator on GET / HEAD | E2 (refusal) | Elysia never validates a body on GET / HEAD (B35, `SE-validation-06`) | the start fails, naming the route, as for a contract | - | validate an empty body outside Elysia |
+
+### Decisions pinned by tests (`test/unit/validation/legacy.test.ts`)
+
+- `getQuery` / `getParam` / `headers` keep the raw strings after a coercing schema; only the body getters answer the
+  validated value (the shape `P1.validation.003` expects of the zod reference).
+- Unknown body properties are stripped and defaults applied in both cache modes (Elysia's `normalize` default).
+- A `json` validator validates whatever body Elysia parsed, whatever its media type: a urlencoded `name=ada` passes a
+  `json` schema (`typebox.test.ts`: the route schema does the same). The legacy contract states no media-type rule.
+- `issues[].path` is the JSON pointer of `.all` split into segments: `~1` / `~0` are undone and an all-digit segment
+  becomes a number, so an object key `"0"` reads as the index `0` (the pointer cannot tell them apart).
+  `issues[].code` is TypeBox's numeric `ValueErrorType`, as a string (`"54"` for "Expected string"): the readable
+  enum lives in `@sinclair/typebox`, which the adapter does not import.
+- A factory that returns nothing is skipped with a warning naming the route and target; a factory that throws fails
+  the start (cached) or answers 500 (per request); a value that is not a TypeBox schema (no `TypeBox.Kind`) is refused
+  the same way. Standard Schema objects (zod, Valibot) are refused although Elysia would accept them in a route
+  schema: the dialect is TypeBox (Q3), and accepting them would quietly reopen `optional.zodValidator`.
+
+### Findings
+
+#### SE-validation-07 (GAP, DOC)
+
+- Observation: with `optional.zodValidator: false`, 15 scenarios are skipped, but only `.008` and two assertions
+  are about zod. The legacy validator contract (each target 400, `onError` shape, `@Catch(HttpException)`, order
+  before the handler, `validatorCache`, `getBody`, `createWebTest`) goes unverified for any adapter whose dialect is
+  not zod, and the run does not say so.
+- Evidence: `capabilities-off.md` (id-by-id table); the zod fixtures under `src/areas/*/fixtures/zod.ts` define the
+  schemas the scenarios need; README line 140.
+- Why it matters: a third-party author reads the flag as "zod support" and turns it off with a clear conscience.
+- Proposed change: a dialect-neutral descriptor member that hands the suite the fixture schemas in the adapter's
+  dialect (`capabilities-off.md`, "Proposal").
+- Status: confirmed.
+
+#### SE-validation-08 (OVERSPEC)
+
+- Observation: `P1.errors.042` asserts `details.fieldErrors` (zod's `flattenError`) in the default 400 body, and
+  `P1.validation.006` asserts `cause instanceof ZodError`; `P1.validation.008` exercises `@hono/zod-validator`'s
+  `{ schema, hook }` form. Neither the contract (`ValidationErrorLike.cause` is documented as "the underlying
+  validator error, untyped") nor the README fixes the envelope or a hook form.
+- Evidence: `src/areas/errors/scenarios.ts` (`P1.errors.042`), `src/areas/validation/scenarios.ts` (`.006`, `.008`);
+  `@asenajs/asena/adapter` `ValidationError.d.ts`. Plan C4.
+- Why it matters: even a dialect-neutral rewrite would fail every non-zod adapter on these assertions.
+- Proposed change: assert `error`, `target` and a non-empty `issues` list in `errors.042`, as core's
+  `ContractValidationError` envelope; assert `cause !== undefined` in `.006`; keep `.008` behind the zod flag.
+- Status: hypothesis (judged from the sources; the scenarios never ran against this adapter).
