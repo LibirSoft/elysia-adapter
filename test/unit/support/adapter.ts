@@ -2,6 +2,7 @@ import type { AsenaHandler, BaseMiddleware, RouteParams } from '@asenajs/asena/a
 import type { ServerLogger } from '@asenajs/asena/logger';
 import type { HttpMethod } from '@asenajs/asena/web-types';
 import { ElysiaAdapter } from '../../../lib/ElysiaAdapter';
+import { removeSocketDirs } from './socket';
 
 export interface LogEntry {
   level: string;
@@ -58,7 +59,7 @@ export async function startAdapter(
 
   adapter.setPort(0);
   await setup(adapter);
-  running.push(adapter);
+  trackAdapter(adapter);
 
   const server = await adapter.start();
   const base = server.url.href.replace(/\/$/, '');
@@ -70,6 +71,14 @@ export async function startAdapter(
   };
 }
 
+export function trackAdapter<A extends ElysiaAdapter>(adapter: A): A {
+  running.push(adapter);
+
+  return adapter;
+}
+
 export async function stopAdapters(): Promise<void> {
   for (const adapter of running.splice(0)) await adapter.stop(true);
+
+  removeSocketDirs();
 }

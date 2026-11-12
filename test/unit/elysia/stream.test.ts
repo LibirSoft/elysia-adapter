@@ -1,29 +1,12 @@
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import { Elysia, sse } from 'elysia';
+import { waitFor } from '@asenajs/adapter-conformance/helpers';
+import { deferred } from '../support/deferred';
 import { listen, stopAll, urlOf } from './helpers';
 
 afterEach(stopAll);
 
 const encoder = new TextEncoder();
-
-function deferred(): { promise: Promise<void>; resolve: () => void } {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-
-  return { promise, resolve };
-}
-
-async function waitUntil(check: () => boolean, timeout = 2000): Promise<void> {
-  const started = performance.now();
-
-  while (!check()) {
-    if (performance.now() - started > timeout) throw new Error('waitUntil timed out');
-
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-}
 
 describe('Elysia 1.4.32 streaming', () => {
   it('[B37] a returned async generator object is streamed, the first chunk before the generator finishes', async () => {
@@ -247,12 +230,12 @@ describe('Elysia 1.4.32 streaming', () => {
     await reader.read();
     controller.abort();
     await reader.cancel().catch(() => undefined);
-    await waitUntil(() => signalled);
+    await waitFor(() => signalled);
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     expect(cleaned).toBe(false);
 
     latch.resolve();
-    await waitUntil(() => cleaned);
+    await waitFor(() => cleaned);
   });
 });

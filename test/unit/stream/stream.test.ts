@@ -1,30 +1,13 @@
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { AsenaContext, AsenaSSEStreamWriter, AsenaStreamWriter } from '@asenajs/asena/adapter';
+import { waitFor } from '@asenajs/adapter-conformance/helpers';
 import { middleware, recordingLogger, route, startAdapter, stopAdapters } from '../support/adapter';
+import { deferred } from '../support/deferred';
 
 afterEach(stopAdapters);
 
 type Ctx = AsenaContext<Request, Response>;
-
-function deferred(): { promise: Promise<void>; resolve: () => void } {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => {
-    resolve = done;
-  });
-
-  return { promise, resolve };
-}
-
-async function waitUntil(check: () => boolean, timeout = 2000): Promise<void> {
-  const started = performance.now();
-
-  while (!check()) {
-    if (performance.now() - started > timeout) throw new Error('waitUntil timed out');
-
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-}
 
 function silence(): { calls: () => unknown[][]; restore: () => void } {
   const spies = (['log', 'warn', 'error', 'info', 'debug'] as const).map((name) =>
@@ -202,7 +185,7 @@ describe('streaming on generators', () => {
     });
 
     expect(await (await app.fetch('/closed')).text()).toBe('a');
-    await waitUntil(() => seen.second === true);
+    await waitFor(() => seen.second === true);
     expect(seen.closed).toBe(true);
   });
 
@@ -239,7 +222,7 @@ describe('streaming on generators', () => {
 
     controller.abort();
     await reader.cancel().catch(() => undefined);
-    await waitUntil(() => probe.aborted > 0);
+    await waitFor(() => probe.aborted > 0);
 
     expect(probe.aborted).toBe(1);
     expect(probe.writer!.aborted).toBe(true);
@@ -466,7 +449,7 @@ describe('streaming on generators', () => {
 
       expect(response.status).toBe(200);
       expect(await response.text()).toBe('partial');
-      await waitUntil(() => consoles.calls().length > 0);
+      await waitFor(() => consoles.calls().length > 0);
       expect((consoles.calls()[0]![0] as Error).message).toBe('unhandled');
     } finally {
       consoles.restore();

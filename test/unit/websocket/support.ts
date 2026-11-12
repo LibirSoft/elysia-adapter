@@ -1,13 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { BaseMiddleware, ErrorHandler } from '@asenajs/asena/adapter';
 import type { ServerLogger } from '@asenajs/asena/logger';
 import { AsenaWebSocketService, type WebSocketTransport, type WSOptions } from '@asenajs/asena/web-socket';
 import { openWs, type TestSocket } from '@asenajs/adapter-conformance/helpers';
 import { ElysiaAdapter } from '../../../lib/ElysiaAdapter';
 import { ElysiaWebsocketAdapter } from '../../../lib/ElysiaWebsocketAdapter';
-import { recordingLogger } from '../support/adapter';
+import { recordingLogger, stopAdapters, trackAdapter } from '../support/adapter';
+import { socketPath } from '../support/socket';
 
 export interface Mounted {
   service: AsenaWebSocketService<any>;
@@ -33,9 +31,7 @@ export interface StartedWs {
   connect(path: string, options?: Parameters<typeof openWs>[1]): Promise<TestSocket>;
 }
 
-const adapters: ElysiaAdapter[] = [];
 const clients: TestSocket[] = [];
-const dirs: string[] = [];
 
 export function namespaced<S extends AsenaWebSocketService<any>>(service: S, namespace: string): S {
   service.namespace = namespace;
@@ -60,18 +56,11 @@ export async function startWs(setup: WsSetup): Promise<StartedWs> {
     });
   }
 
-  adapters.push(adapter);
+  trackAdapter(adapter);
 
-  let unix: string | undefined;
+  const unix = setup.unix ? socketPath() : undefined;
 
-  if (setup.unix) {
-    const dir = mkdtempSync(join(tmpdir(), 'elysia-ws-'));
-
-    dirs.push(dir);
-    unix = join(dir, 'app.sock');
-  } else {
-    adapter.setPort(0);
-  }
+  if (!unix) adapter.setPort(0);
 
   const server = await adapter.start(unix ? { unix } : undefined);
   const base = unix ? 'http://localhost' : server.url.href.replace(/\/$/, '');
@@ -95,8 +84,7 @@ export async function startWs(setup: WsSetup): Promise<StartedWs> {
 
 export async function stopWs(): Promise<void> {
   for (const client of clients.splice(0)) client.raw.close();
-  for (const adapter of adapters.splice(0)) await adapter.stop(true);
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  await stopAdapters();
 }
 
 export const upgradeHeaders = {

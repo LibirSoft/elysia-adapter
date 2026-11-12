@@ -1,29 +1,13 @@
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { randomPort } from '@asenajs/adapter-conformance/helpers';
 import { ElysiaAdapter } from '../../../lib/ElysiaAdapter';
 import { ElysiaWebsocketAdapter } from '../../../lib/ElysiaWebsocketAdapter';
 import page from '../elysia/fixtures/page.html';
 import { middleware, recordingLogger, route, startAdapter, stopAdapters } from '../support/adapter';
 import { rawGet } from '../support/rawGet';
+import { socketPath } from '../support/socket';
 
-const dirs: string[] = [];
-
-afterEach(async () => {
-  await stopAdapters();
-
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
-
-function socketPath(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'elysia-adapter-'));
-
-  dirs.push(dir);
-
-  return join(dir, 'app.sock');
-}
+afterEach(stopAdapters);
 
 function quietAdapter(): ElysiaAdapter {
   return new ElysiaAdapter({ logger: recordingLogger().logger });
