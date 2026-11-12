@@ -43,6 +43,11 @@ Valibot or ArkType dialect learns neither that the middleware-before-validator o
 the `createWebTest` validator registration and the default 400 are now unverified, nor that they must cover them
 themselves. The run prints the same skip line as for an unsupported optional feature.
 
+Measured at the end of stage 8: the conformance run alone executes 19.67 % of the lines of
+`lib/validation/legacy.ts` (10 % of its functions) and 58.54 % of `lib/errors.ts` (the adapter's `ValidationError`
+constructor never runs), against 99.45 % and 100 % with this repo's unit tests added
+(`bun test test/conformance.test.ts --coverage` versus `bun test --coverage`).
+
 Answer to C5 (an adapter with another dialect gets its legacy path untested): confirmed. This adapter is that case;
 the tables above are what it had to write to close the gap, and they are only as good as its own reading of the
 skipped scenarios.

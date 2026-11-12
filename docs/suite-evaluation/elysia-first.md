@@ -38,6 +38,30 @@ calls, `red` when only E3 would reach it), the Elysia mechanism, the glue, why E
 | validation | validation order | red | headers -> params -> query -> body (B35) | - | `validation.test.ts` | validate the contract outside Elysia |
 | static | HTML routes | E1 | `app.get(path, bundle)` registered before any pipeline hook | boot-time collision check | - | - |
 | static | the trailing-slash spelling of a page | red | the bundle is native only on its exact path (B30) | - | `html.test.ts` | a handler that reads the bundle |
+| validation | legacy TypeBox schemas, `validatorCache` on | E1 | the resolved `t` schemas in the route's `{ body, query, params, headers }` (B35) | factories resolved once at start | - | - |
+| validation | legacy: validated body to `getBody` (cached) | E2 | a route-local `beforeHandle` after Elysia validated (B21) | copies `context.body` into `ValidatedInput` | the raw snapshot is taken before validation | - |
+| validation | legacy: `validatorCache: false` | E2 | Elysia's exported `getSchemaValidator` and its schema helpers | a route `derive` runs Elysia's steps per request, in Elysia's target order, with the route's coercion options | a route schema is compiled once per route (`legacy.test.ts`) | TypeBox `Value.Check` / `TypeCompiler` directly |
+| validation | legacy: a coercing `param` schema | E2 | a route-local `transform` | params copied to a plain object | Bun's params object makes Elysia's default step answer 500 (`typebox.test.ts`, `SE-validation-09`) | - |
+| validation | legacy: the adapter's `ValidationError` | E2 | Elysia's `ValidationError` (`.type`, `.all`) | per-route translator to a branded `HttpException(400)` with target, issues, cause | Elysia answers 422 with its own body (`typebox.test.ts`) | - |
+| validation | legacy: `json` + `form`, or a body validator on GET / HEAD | E2 (refusal) | one body schema per route; no body validation on GET / HEAD | the start fails, naming the route | - | validate outside Elysia |
+| static | serve a found file | E1 | the route handler returns `file(path)` (B38) | - | - | - |
+| static | a missing file, a directory | E2 | `throw new NotFoundError()` reaches `onError` with the route kept (B38) | `stat()` before `file()` | `file()` of a missing path ends in Bun's 500 page (`file.test.ts`) | - |
+| static | decode once, 400 on a malformed escape | E2 | `context.path` is raw (B38a) | one `decodeURIComponent` | Elysia does not decode the path (`file.test.ts`) | - |
+| static | 403 outside the root, symlinks, unreadable files | E2 | - | lexical and `realpath` containment, `access(R_OK)` | no Elysia mechanism (`@elysiajs/static` is a dependency, a non-goal) | - |
+| static | `rewriteRequestPath`, `onFound`, `onNotFound`, `@Override` | E2 | - | called from the route glue inside the middleware's `AsyncLocalStorage` snapshot | - | - |
+| streaming | streamed body | E2 | a returned async generator (B37) | placeholder `Response` swapped for a queue-fed generator | the writer callback is not a generator; `stream*()` must return a `Response` | a hand-made `ReadableStream` response |
+| streaming | SSE frames | E1 | `sse({ id, event, retry, data })` | none | - | - |
+| streaming | SSE comments, raw `write` on an SSE writer | E2 | `Uint8Array` chunks pass untouched (B37) | adapter-formatted bytes | `sse()` has no comment field; string chunks are wrapped in `data:` (`stream.test.ts`) | - |
+| streaming | backpressure, abort, error callback | E2 | Elysia pulls the generator; `request.signal` | `write()` resolves on take; abort from the signal; error callback in the bridge, a failure before the first chunk answered by the error glue | `return()` queues behind a pending `next()`; a first-`next()` rejection reaches Bun's error page (`stream.test.ts`, B42) | - |
+| websocket | one route per namespace, upgrade, handlers, unknown path | E1 | `.ws(path, handlers)` on a plugin; NOT_FOUND for unknown paths (B39) | none | - | - |
+| websocket | transport, `setWebSocketValue` | E1 | `app.server` for `transport.init`; the context spread into `ws.raw.data` (B39) | none | - | - |
+| websocket | upgrade middlewares | E2 | plugin `derive` hooks, `status(403, response)` (B22) | the stage 2 bridge | a single-function ws `beforeHandle` runs twice per upgrade (`ws.test.ts`, B39) | - |
+| websocket | one `AsenaSocket` per connection, handler errors | E2 | `ws.raw`, `ws.raw.data.id` | core `AsenaSocket` kept by id; glue catches and logs | each event gets a new `ElysiaWS`; a plugin `.ws()` throw vanishes (`ws.test.ts`) | - |
+| websocket | text frames as strings | E2 (lossy) | Elysia parses text frames (B39) | `JSON.stringify` / `String()` of the parsed value | `ws.test.ts`; value changes are SE-websocket-02 | read the raw frame through `listen({ websocket: { message } })` |
+| websocket | `onPing` / `onPong` payload | red | Elysia forwards only the socket (B39) | an empty `Buffer` | `ws.test.ts` | override `ping` / `pong` through `listen({ websocket })` |
+| websocket | `WSOptions`, heartbeat, `shutdown()` | E2 | `listen({ websocket })` (B14), `ws.raw` for core's heartbeat, `app.stop(true)` | option names mapped; heartbeat on open; sockets closed with 1001, `destroy()` bounded | Asena's option names are not Bun's; Elysia has no heartbeat | - |
+| builtins | CORS and rate limiting | E1 (on the bridge) | none of their own: Asena middlewares on `derive` / `onAfterHandle` / `onError` | none beyond the bridge | - | `@elysiajs/cors` or another plugin dependency |
+| builtins | CORS headers on an SSE answer | E1 (on the bridge) | `set.headers` applied by Elysia's stream handler (B37) | none | - | - |
 
 ## Elysia configuration deviations
 
@@ -57,3 +81,12 @@ listen defaults are untouched.
 | B33 | `.remove()` writes `Max-Age=0; Path=/; Expires=<epoch>` | only for a cookie the request carried; for an absent one it writes nothing, so `deleteCookie` sets the expiry through the jar | `test/unit/elysia/input.test.ts` |
 | B35 | `ValidationError.all` lists every issue | it calls `validate` a second time; for an async schema it lists nothing | `test/unit/elysia/validation.test.ts` |
 | - | (not in the plan) a served Bun `Request`'s `blob()` keeps the content type | its `type` is empty, also on a clone | `test/unit/context/context.test.ts` |
+| B39 | a `beforeHandle` in the `.ws()` options runs twice per upgrade | only when it is a single function; given as an array it runs once (found while building mutation probe M32) | `test/unit/elysia/ws.test.ts` |
+| B39 | `ping` / `pong` handlers get the raw socket and no payload | confirmed; and a plugin's `.ws()` never sees the app's `onError` hooks, so a throwing handler there vanishes | `test/unit/elysia/ws.test.ts` |
+| - | (not in the plan) a coercing `params` schema works | on Bun 1.4.4 Elysia's default step answers 500 (`unconfigurable property`) | `test/unit/elysia/typebox.test.ts` |
+| B37 | a returned generator streams its first chunk at once | the status and headers wait for the first non-empty chunk, as with plain `Bun.serve`; `return()` waits behind a pending `next()` | `test/unit/elysia/stream.test.ts` |
+
+## Grep check (WP-13)
+
+`grep -rnE "Bun\.serve|server\.upgrade|parse: 'none'|CookieMap|new (Readable|Transform)Stream" lib/` is empty at the
+end of stage 8: the adapter calls none of the primitives the plan lists as E3.
