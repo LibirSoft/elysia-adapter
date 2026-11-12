@@ -114,7 +114,7 @@ validates it yet (WP-06).
   and after it (a handler that returned no `Response`, or a stream), and a placeholder's `Vary` replaced the one
   `appendResponseHeader` had staged. Fixed in final review round 3: `set-cookie` is staged as an array from
   `getSetCookie()`, `Vary` tokens are merged. With the old staging restored as a probe, the conformance run is
-  234 pass / 7 fail / 15 skip, the same as with the fix, so no scenario notices.
+  the same as with the fix (234 pass / 7 fail / 15 skip at `8593c86`), so no scenario notices.
 - Evidence: `test/unit/pipeline/bridge.test.ts` ("keeps every Set-Cookie a middleware appends on res, before or
   after next()", "merges res headers into the staged ones instead of replacing them").
 - Why it matters to a third-party author: a session middleware that sets a session cookie and a CSRF cookie loses

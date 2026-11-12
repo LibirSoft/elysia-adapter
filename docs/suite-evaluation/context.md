@@ -6,10 +6,10 @@ Owner: stage 2 (WP-03; `.007`, `.040`, `.041`, `.045` need the bridge of WP-04, 
 
 | Registered | Pass | Skip | Red | Pending |
 | --- | --- | --- | --- | --- |
-| 31 | 30 | 0 | 1 | 0 |
+| 31 | 28 | 0 | 3 | 0 |
 
-Red: `P1.context.008` (OVERSPEC). `P1.context.011` and `.012` were red until final review round 3 (SE-context-02,
-withdrawn).
+Red: `P1.context.008` (OVERSPEC), `P1.context.011` and `.012` (ELYSIA-LIMIT, one cause). Final review round 3 made
+`.011` / `.012` green by re-parsing the query per request; round 4 reverted that as E3 (SE-context-02).
 
 ## Elysia-first log
 
@@ -21,7 +21,7 @@ withdrawn).
 | `getBody` / `getParseBody` | E1 | `context.body` from Elysia's parser (B34) | `{}` when Elysia left it undefined | - | - |
 | `getArrayBuffer` / `getBlob` / `getFormData` | E2 | Elysia's parser consumes the request | a `parse`-stage hook keeps `request.clone()`; each read clones it again; `getBlob` builds the `Blob` with the request's content type | a served Bun `Request`'s `blob()` has an empty `type`, also on a clone (`test/unit/context/context.test.ts`) | - |
 | `getParam` | E1 | `context.params` (B27) | none | - | - |
-| `getQuery` / `getQueryAll` / `getAllQueries` | E2 | Elysia's exported `parseQueryFromURL` from `elysia/parse-query`, the parser behind `context.query` | the request URL parsed once per request with every key as an array hint, so a repeated key becomes an array and a single one stays a string; the same parser the legacy validator re-runs per request (`validation.md`) and the same move as `parseCookie` on an unmatched request | `context.query` keeps the last value of a repeated key (B31, `input.test.ts`); on a route with a query contract it holds what Elysia's Standard Schema parser split and JSON-parsed (SE-validation-05) | parse the query string with `URLSearchParams` |
+| `getQuery` / `getQueryAll` / `getAllQueries` | E1 / red | `context.query` | shape only | a repeated key keeps the last value (B31, `input.test.ts`); on a route with a query contract Elysia's Standard Schema parser splits commas and JSON-parses values instead (SE-validation-05) | parse the query string again outside Elysia's query stage (section 3.3 lists it as E3, with `URLSearchParams` or with Elysia's exported `parseQueryFromURL` alike) |
 | `getCookie` / `setCookie` / `deleteCookie` | E2 / red | the cookie jar `context.cookie[name]` (B33), `signCookie` / `unsignCookie` from `elysia/utils` | a value the jar JSON-parsed is re-serialised with `JSON.stringify`, so non-canonical JSON text is not returned as sent (SE-context-03); `deleteCookie` sets `value ''`, `maxAge 0`, `expires` epoch through the jar (`remove()` of a cookie the request did not carry writes nothing); on an unmatched request the jar is built with Elysia's own `parseCookie(set, cookieHeader)` from `elysia/cookies`, and Elysia serialises it into the 404; a `BufferSource` secret is decoded as strict UTF-8 and refused otherwise, because Elysia signs with the secret's text and a lossy decode would make distinct binary secrets collide | `input.test.ts` (B33); the not-found context has no jar (B23, `input.test.ts`) | - |
 | `res` before `next()` | E2 | - | an empty placeholder `Response`; its headers are moved to `set.headers` when the onion unwinds, so they reach every answer (handler, error, short-circuit, 404) and the answer's own headers win | the value only exists once the handler answered | - |
 | `getValue` / `setValue` | E2 | the Elysia context | a `Map` in the per-request state | Elysia's `store` is app-wide | - |
@@ -38,8 +38,8 @@ withdrawn).
 | --- | --- | --- | --- | --- |
 | `P1.context.003` | `- "type": "text/plain;charset=utf-8"` / `+ "type": ""` | `getBlob` returned the clone's own `blob()`, whose type Bun leaves empty on a served request | L1 | fixed in WP-03 |
 | `P1.context.008` | `"json, whitespace only"`, `- 200 {first: {}, second: {}}` / `+ 500` | Elysia's parser rejects the body before the handler runs | L1 (plus B34) | red |
-| `P1.context.011` | `color: [` `- "red",` `"blue" ]` | `context.query` keeps the last value | L1 | passes since final review round 3 (getters on `parseQueryFromURL`) |
-| `P1.context.012` | `- color: ["red", "blue"]` / `+ color: "blue"` | same | L1 | passes since final review round 3, same fix |
+| `P1.context.011` | `color: [` `- "red",` `"blue" ]` | `context.query` keeps the last value | L1 | red |
+| `P1.context.012` | `- color: ["red", "blue"]` / `+ color: "blue"` | same | L1 | red, same cause |
 
 The fixtures and scenario sources were read up front (`src/areas/context/*`, L4) to plan the work order; every
 failure above was identified from the printed diff alone.
@@ -64,18 +64,21 @@ failure above was identified from the printed diff alone.
   comment so the requirement is part of the contract.
 - Status: confirmed.
 
-### SE-context-02 (withdrawn)
+### SE-context-02 (ELYSIA-LIMIT)
 
-- Observation as first recorded: `getQueryAll` / `getAllQueries` cannot report repeated keys, because `context.query`
-  keeps the last value only (B31), and every value was taken to be reachable only through `URLSearchParams` (E3).
-- Why it is withdrawn: Elysia exports the parser behind `context.query`, `parseQueryFromURL` from
-  `elysia/parse-query`, and it returns an array for a repeated key named in its array hint. Stage 3's per-request
-  legacy validator already re-runs it and is logged E2 (`validation.md`). Calling it from the getters with every key
-  as the hint is the same E2 move, so rule 2 (not red through neglect) makes `P1.context.011` and `.012` green.
-- Evidence: `test/unit/elysia/input.test.ts` ("[B31] ...") still pins Elysia's `context.query`;
-  `test/unit/context/context.test.ts` ("keeps every value of a repeated query key through Elysia's
-  parseQueryFromURL ...") pins the getters.
-- Status: withdrawn in final review round 3; the reds are now passes.
+- Observation: `getQueryAll` / `getAllQueries` cannot report repeated keys: `context.query` keeps the last value only.
+- Evidence: `test/unit/elysia/input.test.ts` ("[B31] ..."), `test/unit/context/context.test.ts` ("reads Elysia's
+  context.query, so a repeated query key keeps only its last value").
+- Why it matters: the contract documents `["red", "blue"]` explicitly; an Elysia adapter is red here by design.
+- Scope: routes without a `query` contract. On a route with one, Elysia's Standard Schema query parser collects
+  repeated keys but also splits commas and JSON-parses values (SE-validation-05).
+- History: final review round 3 withdrew this finding and made the getters re-parse the URL with Elysia's exported
+  `parseQueryFromURL`, every key as an array hint. Round 4 reverted that: section 3.3 lists re-parsing the query to
+  recover what `context.query` dropped as E3, whichever parser does it, and the array hint made the parser split or
+  truncate any value starting with `[` (`?q=[abc` read as `'ab'`); `context.test.ts` ("returns a query value that
+  starts with [ as its raw string ...") pins the raw values. Making `.011` / `.012` green that way is the user's call.
+- Proposed change: none for the suite; the two scenarios name the behaviour precisely.
+- Status: confirmed.
 
 ### SE-context-03 (ELYSIA-LIMIT)
 

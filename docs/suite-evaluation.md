@@ -1,6 +1,6 @@
 # Suite evaluation: `@asenajs/adapter-conformance` against an Elysia-first adapter
 
-Status: **final (stage 8, numbers updated in final review round 3)**. The final numbers come from three runs of
+Status: **final (stage 8, numbers rechecked in final review round 4)**. The final numbers come from three runs of
 `bun test test/conformance.test.ts --reporter=junit` at the end of stage 8 (identical pass / skip / fail sets) and
 from `test/ledger/*.json` (phase `final`), which the ledger gate in `bun run test` compares on every run; the history
 table keeps the numbers each earlier checkpoint recorded.
@@ -12,15 +12,15 @@ middleware onion, errors, not-found, validation, streaming and WebSockets - ends
 
 | Registered | Pass | Skipped by flag | Red, explained | Pending |
 | --- | --- | --- | --- | --- |
-| 256 | 234 | 15 (`optional.zodValidator`) | 7 | 0 |
+| 256 | 232 | 15 (`optional.zodValidator`) | 9 | 0 |
 
-- The 7 reds come from **5 root causes**, all in Elysia's own machinery: `%2F` kept in path parameters (B27), a
-  whitespace-only JSON body is a `ParseError` (B34), the validation order headers -> params -> query -> body (B35),
-  an HTML bundle served only on its exact path (B30), and the ping payload dropped before `.ws()`'s `ping` handler
-  (B39). Four are `ELYSIA-LIMIT`, three `OVERSPEC`; no `SUITE-BUG`. The repeated-query-key reds (`context.011`,
-  `.012`, B31) of stage 8 turned green in final review round 3: the getters read Elysia's own `parseQueryFromURL`
-  (E2), which the legacy validator already used (SE-context-02, withdrawn).
-- Six reds fail on the assertion that names their behaviour; `static.022` fails on `static.021`'s cause (a
+- The 9 reds come from **6 root causes**, all in Elysia's own machinery: `%2F` kept in path parameters (B27), a
+  whitespace-only JSON body is a `ParseError` (B34), a repeated query key keeps its last value (B31), the validation
+  order headers -> params -> query -> body (B35), an HTML bundle served only on its exact path (B30), and the ping
+  payload dropped before `.ws()`'s `ping` handler (B39). Six are `ELYSIA-LIMIT`, three `OVERSPEC`; no `SUITE-BUG`.
+  Final review round 3 turned the B31 reds green by re-parsing the query per request; round 4 reverted that as E3
+  under section 3.3 of the plan (SE-context-02).
+- Eight reds fail on the assertion that names their behaviour; `static.022` fails on `static.021`'s cause (a
   cascade). Every red fails in under 20 ms and disturbs nothing after it.
 - The suite has no expected-failure mechanism, so the adapter keeps its own ledger and gate; a bare `bun test` is red
   by design.
@@ -29,8 +29,8 @@ middleware onion, errors, not-found, validation, streaming and WebSockets - ends
   one; one (M35, the safety-net drain) is caught by nothing because no leaking exit path exists.
 - The conformance run alone covers 92.78 % of the lines of `lib/` (99.14 % with this repo's unit tests); the largest
   gap is the whole legacy validator path behind `optional.zodValidator: false` (19.67 % of `legacy.ts`).
-- 67 findings, counted by their first type: 34 `GAP`, 14 `DOC`, 7 `ELYSIA-LIMIT`, 5 `OVERSPEC`, 2 `WRONG-REASON`,
-  2 `MESSAGE`, 2 positive notes and 1 withdrawn; 5 entries carry a second type (section 6).
+- 67 findings, counted by their first type: 34 `GAP`, 14 `DOC`, 8 `ELYSIA-LIMIT`, 5 `OVERSPEC`, 2 `WRONG-REASON`,
+  2 `MESSAGE` and 2 positive notes; 5 entries carry a second type (section 6).
 
 ## 1. Setup under test
 
@@ -73,7 +73,7 @@ How the package was obtained, and what of it a third party could not have done f
 | routing | 26 | 25 | 0 | 1 | 0 |
 | errors | 16 | 15 | 1 | 0 | 0 |
 | exceptions | 39 | 38 | 1 | 0 | 0 |
-| context | 31 | 30 | 0 | 1 | 0 |
+| context | 31 | 28 | 0 | 3 | 0 |
 | middleware | 12 | 11 | 1 | 0 | 0 |
 | validation | 22 | 10 | 10 | 2 | 0 |
 | streaming | 18 | 18 | 0 | 0 | 0 |
@@ -82,10 +82,10 @@ How the package was obtained, and what of it a third party could not have done f
 | lifecycle | 17 | 17 | 0 | 0 | 0 |
 | harness | 10 | 9 | 1 | 0 | 0 |
 | builtins | 11 | 11 | 0 | 0 | 0 |
-| **total** | **256** | **234** | **15** | **7** | **0** |
+| **total** | **256** | **232** | **15** | **9** | **0** |
 
-Red by class: `ELYSIA-LIMIT` 4 (`routing.012`, `validation.025`, `.031`, `websocket.032`), `OVERSPEC` 3
-(`context.008`, `static.021`, `.022`). Level reached: `E1` for six (no E2 design reaches them inside the plan's
+Red by class: `ELYSIA-LIMIT` 6 (`routing.012`, `context.011`, `.012`, `validation.025`, `.031`, `websocket.032`),
+`OVERSPEC` 3 (`context.008`, `static.021`, `.022`). Level reached: `E1` for eight (no E2 design reaches them inside the plan's
 lines), `E2` for `websocket.032` (the glue hands an empty `Buffer`; the payload itself is unreachable).
 
 ### Baseline: the walking skeleton (stage 1, first measured run)
@@ -130,6 +130,7 @@ where the checkpoint did not record them.
 | WP-14 after the dead-code removal and new tests, run 4 / 5 / 6 | `009e1fd` | 256 | 232 | 9 | 15 | 0 | 3.92 / 3.86 / 3.88 s |
 | Final review round 1: middleware redirect fix (SE-middleware-05), refactors, run 7 / 8 / 9 | `197e979` | 256 | 232 | 9 | 15 | 0 | 3.86 / 3.90 / 3.93 s |
 | Final review round 3: query getters on `parseQueryFromURL` (SE-context-02 withdrawn), Set-Cookie staging (SE-middleware-06), run 10 / 11 / 12 | `8593c86` | 256 | 234 | 7 | 15 | 0 | 3.94 / 3.95 / 3.89 s |
+| Final review round 4: query getters back on `context.query` (SE-context-02 reinstated), run 13 / 14 / 15 | `8a52fe0` | 256 | 232 | 9 | 15 | 0 | 3.85 / 3.91 / 3.86 s |
 
 Stages 4-7 ran on parallel branches, so each row counts its own stage's passes on top of the branch's base, not on
 top of the other stages. Stages 4-6 started from stage 2's result (162): static 162 + 16 = 178, streaming 162 + 18 =
@@ -161,9 +162,8 @@ scenarios, and leave `override` and the heartbeat default unspecified.
 Scenarios that failed after the first honest implementation of their behaviour: `context.003` (Bun's empty Blob
 type); every answering errors / exceptions scenario plus `smoke.003` (one cause: an optional logger method called
 unguarded); `exceptions.026` (the adapter logged at debug as well as core); `static.024` (no collision check yet);
-and the nine reds of stage 8: `routing.012`, `context.008`, `.011`, `.012`, `static.021`, `.022`, `validation.025`,
-`.031`, `websocket.032`, of which all but `context.011` / `.012` (green since final review round 3) stay red
-(section 3). The sixteenth diagnosis row, `middleware.014`, is not on the list: it
+and the nine reds, which stay red (section 3): `routing.012`, `context.008`, `.011`, `.012`, `static.021`, `.022`,
+`validation.025`, `.031`, `websocket.032`. The sixteenth diagnosis row, `middleware.014`, is not on the list: it
 failed before its behaviour existed (no context contract until WP-06) and passed once it did. Static files,
 streaming, the other WebSocket scenarios and the built-ins passed on their first full run.
 
@@ -175,26 +175,29 @@ Durations are from final run 1 (runs 2 and 3 within 2 ms, `websocket.032` 13.6 /
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `P1.routing.012` | ELYSIA-LIMIT | E1 | `%2F` kept encoded in params (B27) | `- "id": "a/b"` / `+ "id": "a%2Fb"` | assertion | 3.3 ms | L1 | yes at L1 | the assertion that names the behaviour |
 | `P1.context.008` | OVERSPEC | E1 | whitespace-only JSON is a `ParseError` (B34) | `"json, whitespace only"`, `- 200 {first: {}, second: {}}` / `+ 400 "Bad Request"` | assertion | 4.2 ms | L1 | yes at L1 (the case label names the input) | the assertion that names the behaviour |
+| `P1.context.011` | ELYSIA-LIMIT | E1 | repeated query key keeps the last value (B31) | `color: [ - "red", "blue" ]` | assertion | 2.9 ms | L1 | yes at L1 | yes |
+| `P1.context.012` | ELYSIA-LIMIT | E1 | same as `.011` | `- color: ["red", "blue"]` / `+ color: "blue"` | assertion | 2.7 ms | L1 | yes at L1 | yes |
 | `P1.validation.025` | ELYSIA-LIMIT | E1 | validation order headers -> params -> query -> body (B35) | `path: "/contract/order/x"`, `- target: "body"` / `+ target: "headers"` | assertion | 3.5 ms | L1 | yes at L1 (the printed title `[P1.validation.025] ... validate in that order` names the order; the diff alone shows a target) | yes |
 | `P1.validation.031` | ELYSIA-LIMIT | E1 | same as `.025` | `"middleware",` `- "body",` `"query",` `+ "body",` | assertion | 3.3 ms | L1 | yes at L1 | yes, after the transform checks passed |
 | `P1.static.021` | OVERSPEC | E1 | an HTML bundle is native only on its exact path (B30) | `Expected to contain: "<h1>Asena Test</h1>"` / `Received: "{}"` | assertion | 3.1 ms | L1 + B30 | no (`{}` does not say "JSON from the router"; this adapter's measured fact B30 found it) | yes |
 | `P1.static.022` | OVERSPEC | E1 | same as `.021` | the same, for `/ui-inherited/home/` | cascade | 3.7 ms | L1 + B30 | no (as `.021`) | no: the scenario is about inheritance, it fails on `.021`'s cause |
 | `P1.websocket.032` | ELYSIA-LIMIT | E2 | `ping` handlers get no payload (B39) | `expect(ping.payload).toBe('p')` / `Expected: "p"` / `Received: ""` | assertion | 16.0 ms | L1 | yes at L1 | yes |
 
-Does the output alone identify the divergence: 5 yes at L1, 0 only with the README, 2 no (`static.021`, `.022`).
+Does the output alone identify the divergence: 7 yes at L1, 0 only with the README, 2 no (`static.021`, `.022`).
 
-Each red's finding: `routing.012` SE-routing-01; `context.008` SE-context-01; `validation.025` / `.031`
-SE-validation-01; `static.021` / `.022` SE-static-01; `websocket.032` SE-websocket-01.
+Each red's finding: `routing.012` SE-routing-01; `context.008` SE-context-01; `context.011` / `.012` SE-context-02;
+`validation.025` / `.031` SE-validation-01; `static.021` / `.022` SE-static-01; `websocket.032` SE-websocket-01.
 
 ## 4. Cascade analysis
 
-7 reds from 5 root causes (ratio 0.71). Only one red is a cascade in the plan's sense (`static.022`); the other
+9 reds from 6 root causes (ratio 0.67). Only one red is a cascade in the plan's sense (`static.022`); the other
 same-cause pairs each assert their own shape of the one behaviour.
 
 | Root cause | Reds | Unverified after the first failing `expect` |
 | --- | --- | --- |
 | B27 `%2F` in params | `routing.012` | nothing (the `%2F` case is last) |
 | B34 whitespace JSON | `context.008` | nothing: the case table is compared as a whole, so the other four empty-body cases are checked in the same assertion and pass |
+| B31 query keeps the last value | `context.011`, `.012` | nothing (each asserts one shape) |
 | B35 validation order | `validation.025`, `.031` | `.025`: the remaining six order cases and `calls.handler`; `.031`: `middlewareSaw` (the contract's "input throws before validation") |
 | B30 trailing-slash HTML | `static.021`, `.022` | `.021`: nothing; `.022`: nothing further (the slash spelling is the last loop iteration), but its inheritance check is reached only because the canonical spelling is requested first |
 | B39 ping payload | `websocket.032` | nothing (the payload is the last assertion) |
@@ -238,7 +241,7 @@ What goes unverified for this adapter because of the reds: the six remaining ord
 | SE-routing-03 | GAP | routing | a `Host` shorter than four characters is never sent (B26, M31) |
 | SE-routing-04 | GAP | routing | the unslashed-prefix divergence has no scenario (C10) |
 | SE-context-01 | OVERSPEC | context | `.008` requires `{}` for a whitespace-only JSON body; no contract line states it |
-| SE-context-02 | withdrawn | context | repeated query keys were taken to need E3; the getters read Elysia's `parseQueryFromURL` (E2) |
+| SE-context-02 | ELYSIA-LIMIT | context | repeated query keys keep only the last value (routes without a query contract) |
 | SE-context-03 | ELYSIA-LIMIT | context | a JSON-looking cookie is re-serialised, not returned as sent |
 | SE-context-04 | GAP, DOC | context | no answer is pinned for a handler that returns nothing (M30, C15) |
 | SE-context-05 | GAP | context | cookies in a global middleware on an unmatched path are untested (D13) |
@@ -298,8 +301,8 @@ What goes unverified for this adapter because of the reds: the six remaining ord
 | SE-builtins-03 | GAP | builtins | what counts as a preflight, and the CORS defaults, are unpinned |
 
 `SE-resolution` is the explicit "no findings" line of `resolution.md`, not a finding; `smoke.md` refers to
-`SE-errors-01`. 67 entries; by first type GAP 34, DOC 14, ELYSIA-LIMIT 7, OVERSPEC 5, WRONG-REASON 2, MESSAGE 2,
-note 2, withdrawn 1. The index lists exactly the ids defined in the area files and `setup.md`.
+`SE-errors-01`. 67 entries; by first type GAP 34, DOC 14, ELYSIA-LIMIT 8, OVERSPEC 5, WRONG-REASON 2, MESSAGE 2,
+note 2. The index lists exactly the ids defined in the area files and `setup.md`.
 
 The `capabilities-off.md` and `elysia-first.md` files hold no findings of their own; they map the skipped ids and the
 implementation levels.
@@ -412,7 +415,7 @@ check; all defence or listed under a GAP above.
 | C17 | confirmed | SE-setup-04 |
 | C18 | refuted: `lifecycle.010` / `.011` catch dropped `serveOptions` (X01); `routing.024` / `.025` need the adapter to register `TRACE` / `CONNECT` routes | X01 above |
 | D1 | confirmed: red, ELYSIA-LIMIT | SE-routing-01 |
-| D2 | confirmed as an Elysia fact (B31); red until final review round 3, green at E2 since | SE-context-02 (withdrawn) |
+| D2 | confirmed: red, ELYSIA-LIMIT | SE-context-02 |
 | D3 | confirmed: red, ELYSIA-LIMIT | SE-validation-01 |
 | D4 | confirmed: `validation.021` passes (flat paths) | ledger |
 | D5 | red as predicted, but `OVERSPEC`, not `ELYSIA-LIMIT` | SE-static-01 |

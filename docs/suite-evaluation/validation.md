@@ -23,7 +23,7 @@ Owner: stage 2 (WP-06, section "contract", `.020`-`.031`); stage 3 (WP-08, secti
 | the contract's body rules | E2 | Elysia's parser (B34) | a `derive` hook on contract routes, after the route's middlewares: 415 for a body schema with a non-JSON media type, including a non-empty body Elysia left unparsed (no content type, or one it does not parse; read from a clone of the request), 415 for a form schema with a non-form media type; a route-local `parse` hook parses `application/*+json`, which Elysia leaves unread; an empty body stays `undefined` | an error thrown in a `parse` hook reaches `onError` as `ParseError` (B34, `validation.test.ts`), so the 415 cannot be raised at the parse stage | - |
 | invalid JSON | E2 | `ParseError` (B34) | `HttpException(400)` in the error glue | - | - |
 | boot-time checks | E1 | - | `registerRoute` runs core's `assertRouteContract` and `assertContextAdapter(contextClass, 'elysia-adapter')` | - | - |
-| a query contract validates the query's raw strings | red (no scenario) | a Standard Schema `query` switches Elysia to `parseQueryStandardSchema`: a value with `,` is split, `[...]` / `{...}` are JSON-parsed, a repeated key becomes an array (B35) | none for the schema, which sees that shape; `getQuery` / `getQueryAll` / `getAllQueries` read Elysia's `parseQueryFromURL` of the URL (E2, `context.md`), so they return the raw strings | `validation.test.ts` ("a Standard Schema query switches Elysia to a parser ...") | validate the raw query outside Elysia |
+| a query contract keeps the query's raw strings | red (no scenario) | a Standard Schema `query` switches Elysia to `parseQueryStandardSchema`: a value with `,` is split, `[...]` / `{...}` are JSON-parsed, a repeated key becomes an array (B35) | none: the schema and `getQuery` / `getQueryAll` / `getAllQueries` see that shape | `validation.test.ts` ("a Standard Schema query switches Elysia to a parser ...") | parse the query string outside Elysia and validate it there |
 | a body / form contract on a GET or HEAD route | E2 (refusal) | Elysia never validates a body on GET / HEAD (B35) | `registerRoute` rejects such a route, so the application fails at boot | `validation.test.ts` ("a body schema on a GET or HEAD route is never validated") | run the body schema outside Elysia on an empty body |
 | the documented validation order body/form -> query -> params -> headers | red | Elysia validates headers -> params -> query -> body (B35) | - | `validation.test.ts` (B35) | validate the contract in the adapter's own order with `prepareContextValidation`, outside Elysia |
 
@@ -100,16 +100,16 @@ global middleware must see `input` throw (`.031`).
   `parseQueryStandardSchema` instead of `parseQueryFromURL`. A value containing `,` becomes an array, a value shaped
   `[...]` or `{...}` is JSON-parsed, and a repeated key becomes an array. A schema requiring `q` to be a string
   answers 400 for `?q=a,b` and `?q=[1]`, where the hono reference validates the raw strings and answers 200.
-  Validating the raw strings instead means running the schema outside Elysia (E3). The getters are not affected:
-  since final review round 3 they read Elysia's `parseQueryFromURL` of the URL (E2, `context.md`), so with a
-  pass-through schema `getQuery('q')` is `'a,b'`, `getQueryAll('q')` `['a,b']` and `getAllQueries()` `{ q: 'a,b' }`.
-  No scenario sends a comma or a JSON-looking query value, so the run stays green.
+  With a pass-through schema `getQuery('q')` is `'b'`, `getQueryAll('q')` is `['a', 'b']` and `getAllQueries()` is
+  `{ q: ['a', 'b'] }` instead of `'a,b'` / `['a,b']`. On these routes, and only on them, repeated keys are kept
+  (SE-context-02 holds for routes without a query contract). Recovering the raw strings means parsing the URL
+  outside Elysia (E3). No scenario sends a comma or a JSON-looking query value, so the run stays green.
 - Evidence: `test/unit/elysia/validation.test.ts` ("[B35] a Standard Schema query switches Elysia to a parser ...");
-  `test/unit/contract/contract.test.ts` ("on a route with a query contract, validates what Elysia's Standard Schema
-  parser shaped but the getters read the raw strings"); `node_modules/elysia/dist/compose.mjs:968`,
-  `parse-query.mjs:42-90`.
+  `test/unit/contract/contract.test.ts` ("on a route with a query contract, reads the query as Elysia's Standard
+  Schema parser shaped it"); `node_modules/elysia/dist/compose.mjs:968`, `parse-query.mjs:42-90`.
 - Why it matters to a third-party author: a search box value with a comma, or a filter written as `[...]`, answers
-  400 on one adapter and 200 on another.
+  400 on one adapter and 200 on another, and adding a `query` contract to a route changes what `getQuery()` returns
+  there.
 - Proposed change: a contract scenario with `?q=a,b` and `?q=[1]` against a string schema, and `getQuery` on that
   route.
 - Status: confirmed.
