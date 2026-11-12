@@ -35,7 +35,7 @@ was decided here and is pinned by `test/unit/middlewares/*.test.ts`:
 | CORS defaults | `origin` `'*'`; `methods` `GET, HEAD, PUT, PATCH, POST, DELETE`; `allowedHeaders` reflects the preflight's `Access-Control-Request-Headers`; no `Expose-Headers`, no `Max-Age`, no credentials |
 | a refused origin | a normal answer (204 for a preflight) without CORS headers, never a 403 |
 | `Vary` | `Vary: Origin` is appended whenever the origin is not the literal `'*'`, refusals included |
-| `credentials` with `'*'` | the request origin is echoed, because browsers reject `*` together with credentials |
+| `credentials` with `'*'` | the literal `*` is kept (fail closed, as ergenecore and hono-adapter do): browsers refuse `*` with credentials; echoing the origin would let any site send credentialed requests and read the answers (CWE-942) |
 | rate-limit defaults | `capacity` 100, `refillRate` 10 tokens per second, key = client IP or `'unknown'` |
 | `X-RateLimit-Limit` | the bucket capacity; `X-RateLimit-Remaining` the whole tokens left after the request |
 | a rejection | 429 `Too Many Requests` with both headers and `Retry-After` (seconds, omitted when `refillRate` is 0) |

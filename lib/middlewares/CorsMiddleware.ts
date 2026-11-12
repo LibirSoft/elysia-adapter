@@ -10,7 +10,10 @@ export interface CorsOptions {
   allowedHeaders?: string[];
   /** `Access-Control-Expose-Headers` on actual requests. Default: not sent. */
   exposedHeaders?: string[];
-  /** Sends `Access-Control-Allow-Credentials: true` and echoes the origin instead of `*`. Default `false`. */
+  /**
+   * Sends `Access-Control-Allow-Credentials: true`. With `origin: '*'` the literal `*` is kept, so browsers refuse
+   * credentialed requests; list the origins to allow them. Default `false`.
+   */
   credentials?: boolean;
   /** `Access-Control-Max-Age` in seconds on a preflight. Default: not sent. */
   maxAge?: number;
@@ -66,7 +69,7 @@ export class CorsMiddleware extends MiddlewareService {
   private allowedOrigin(origin: string): string | undefined {
     const configured = this.options.origin ?? '*';
 
-    if (configured === '*') return this.options.credentials ? origin : '*';
+    if (configured === '*') return '*';
 
     return configured.includes(origin) ? origin : undefined;
   }

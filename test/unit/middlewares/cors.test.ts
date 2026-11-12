@@ -127,13 +127,24 @@ describe('CorsMiddleware', () => {
     expect(response.headers.get('vary')).toBe('Origin');
   });
 
-  it('echoes the origin instead of * when credentials are allowed', async () => {
+  it('keeps the literal * with credentials so the browser refuses it instead of trusting every origin', async () => {
     const app = await routeApp({ origin: '*', credentials: true });
     const response = await app.fetch('/hello', { headers: { origin: CLIENT } });
 
-    expect(response.headers.get('access-control-allow-origin')).toBe(CLIENT);
+    expect(response.headers.get('access-control-allow-origin')).toBe('*');
     expect(response.headers.get('access-control-allow-credentials')).toBe('true');
-    expect(response.headers.get('vary')).toBe('Origin');
+    expect(response.headers.get('vary')).toBeNull();
+  });
+
+  it('never reflects an arbitrary origin on a credentialed wildcard preflight', async () => {
+    const app = await routeApp({ origin: '*', credentials: true });
+    const response = await app.fetch('/hello', {
+      method: 'OPTIONS',
+      headers: { origin: 'http://evil.test', 'access-control-request-method': 'GET' },
+    });
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get('access-control-allow-origin')).toBe('*');
   });
 
   it('exposes the configured headers on an actual request', async () => {
