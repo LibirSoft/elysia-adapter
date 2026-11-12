@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { ElysiaWebsocketAdapter } from '../../../lib/ElysiaWebsocketAdapter';
 import { createStaticHandler } from '../../../lib/static';
 import { createStream, takeStream } from '../../../lib/stream';
 import { recordingLogger, route, startAdapter, stopAdapters } from '../support/adapter';
@@ -8,18 +7,10 @@ afterEach(stopAdapters);
 
 describe('seams for the feature stages', () => {
   it('each seam fails loudly, naming its work order', () => {
-    const { logger } = recordingLogger();
-    const ws = new ElysiaWebsocketAdapter(logger);
-
     expect(() => createStaticHandler({} as never, {} as never)).toThrow('(WP-09)');
     expect(() => createStream('stream', async () => {}, undefined, { request: new Request('http://x/') })).toThrow(
       '(WP-10)',
     );
-    expect(() => ws.registerWebSocket()).toThrow('(WP-11)');
-    expect(() => ws.prepareWebSocket()).toThrow('(WP-11)');
-    expect(() => ws.mount({} as never, [], {} as never)).toThrow('(WP-11)');
-    expect(() => ws.listenOptions()).toThrow('(WP-11)');
-    expect(() => ws.startWebsocket({} as never)).toThrow('(WP-11)');
   });
 
   it('takeStream finds no stream in a plain value, so plain handlers are unaffected', () => {
@@ -35,12 +26,6 @@ describe('seams for the feature stages', () => {
         );
       }),
     ).rejects.toThrow('(WP-09)');
-
-    await expect(
-      startAdapter((adapter) => {
-        adapter.registerWebsocketRoute({ path: '/ws', middlewares: [], websocketService: {} as never });
-      }),
-    ).rejects.toThrow('(WP-11)');
   });
 
   it('starts silently when only implemented parts are registered', async () => {
