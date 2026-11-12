@@ -13,10 +13,9 @@ import {
 import { ValidationError } from '../errors';
 import { stateOf } from '../pipeline/state';
 import type { ValidationSchema } from '../types/ValidationSchema';
+import { ELYSIA_ORDER, ELYSIA_TARGET, type ElysiaTarget } from './targets';
 
 type LegacyTarget = 'json' | 'form' | 'query' | 'param' | 'header';
-
-type ElysiaTarget = 'body' | 'query' | 'params' | 'headers';
 
 export interface LegacyValidatorOptions {
   cache: boolean;
@@ -35,15 +34,15 @@ export interface PreparedLegacyValidator {
   translate(error: unknown, context: ElysiaContext): unknown;
 }
 
-const ELYSIA_TARGET: Record<LegacyTarget, ElysiaTarget> = {
+const INPUT_TARGET: Record<LegacyTarget, InputTarget> = {
   json: 'body',
-  form: 'body',
+  form: 'form',
   query: 'query',
   param: 'params',
   header: 'headers',
 };
 
-const ELYSIA_ORDER: readonly ElysiaTarget[] = ['headers', 'params', 'query', 'body'];
+const elysiaTargetOf = (key: LegacyTarget): ElysiaTarget => ELYSIA_TARGET[INPUT_TARGET[key]];
 
 const TYPEBOX_KIND = Symbol.for('TypeBox.Kind');
 
@@ -53,7 +52,7 @@ function handlersOf(validator: BaseValidator<ValidationSchema>): Handlers {
   return (VALIDATOR_METHODS as LegacyTarget[])
     .filter((key) => typeof validator[key]?.handle === 'function')
     .map((key): [LegacyTarget, ValidatorHandler<ValidationSchema>] => [key, validator[key]])
-    .sort(([a], [b]) => ELYSIA_ORDER.indexOf(ELYSIA_TARGET[a]) - ELYSIA_ORDER.indexOf(ELYSIA_TARGET[b]));
+    .sort(([a], [b]) => ELYSIA_ORDER.indexOf(elysiaTargetOf(a)) - ELYSIA_ORDER.indexOf(elysiaTargetOf(b)));
 }
 
 function assertDeclarable(handlers: Handlers, routeLabel: string): void {
@@ -225,7 +224,7 @@ function bodyInputOf(handlers: Handlers): InputTarget {
 }
 
 function createTranslator(handlers: Handlers, schemas: LegacyRouteHook) {
-  const targets = new Map(handlers.map(([key]) => [ELYSIA_TARGET[key], key]));
+  const targets = new Map(handlers.map(([key]) => [elysiaTargetOf(key), key]));
 
   return (error: unknown, context: ElysiaContext): unknown => {
     if (!(error instanceof ElysiaValidationError)) return error;
@@ -255,7 +254,7 @@ async function cachedHook(handlers: Handlers, options: LegacyValidatorOptions): 
       );
     }
 
-    if (schema) hook[ELYSIA_TARGET[key]] = schema;
+    if (schema) hook[elysiaTargetOf(key)] = schema;
   }
 
   if (hook.params) {
@@ -284,7 +283,7 @@ function perRequestValidation(handlers: Handlers, options: LegacyValidatorOption
 
       if (!schema) continue;
 
-      const target = ELYSIA_TARGET[key];
+      const target = elysiaTargetOf(key);
       const value = check(target, schema, context, context[target]);
 
       if (target === 'body') {

@@ -294,20 +294,30 @@ for (const validatorCache of [true, false]) {
         target: 'json',
         issues: [{ path: ['name'], message: 'Expected string', code: '54' }],
       });
+      expect(calls.handler).toBe(0);
+      expect((await app.fetch('/users', json({ name: 'ada', email: 'ada@b.test' }))).status).toBe(201);
+      expect(calls.handler).toBe(1);
     });
 
-    it('gives getBody the validated body: unknown properties stripped, defaults applied', async () => {
+    it('gives getBody the validated body: unknown properties stripped, defaults and transforms applied', async () => {
       const app = await startAdapter((adapter) => {
         adapter.registerRoute(
           route('POST', '/parsed', async (ctx) => ctx.send({ body: await ctx.getBody() }), {
             validator: validator({
-              json: () => t.Object({ name: t.String(), role: t.String({ default: 'member' }) }),
+              json: () =>
+                t.Object({
+                  name: t
+                    .Transform(t.String())
+                    .Decode((value) => value.trim())
+                    .Encode((value) => value),
+                  role: t.String({ default: 'member' }),
+                }),
             }),
             validatorCache,
           }),
         );
       });
-      const response = await app.fetch('/parsed', json({ name: 'ada', extra: 'dropped' }));
+      const response = await app.fetch('/parsed', json({ name: '  ada  ', extra: 'dropped' }));
 
       expect([response.status, await response.json()]).toEqual([200, { body: { name: 'ada', role: 'member' } }]);
     });
@@ -368,9 +378,10 @@ for (const validatorCache of [true, false]) {
 describe('schema factories', () => {
   it('validatorCache: true builds each schema once, at start', async () => {
     let factory = 0;
+    let handler = 0;
     const app = await startAdapter((adapter) => {
       adapter.registerRoute(
-        route('POST', '/cached', async (ctx) => ctx.send(await ctx.getBody()), {
+        route('POST', '/cached', async (ctx) => (handler++, ctx.send(await ctx.getBody())), {
           validator: validator({ json: () => (factory++, t.Object({ count: t.Numeric() })) }),
           validatorCache: true,
         }),
@@ -387,6 +398,7 @@ describe('schema factories', () => {
     }
 
     expect(factory).toBe(1);
+    expect(handler).toBe(3);
   });
 
   it('validatorCache: false resolves the schema on every request, so a dynamic schema takes effect', async () => {

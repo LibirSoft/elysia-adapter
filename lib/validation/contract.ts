@@ -9,8 +9,7 @@ import {
 import { type Context as ElysiaContext, ValidationError } from 'elysia';
 import type { RouteTable } from '../pipeline/routes';
 import { stateOf } from '../pipeline/state';
-
-type ElysiaTarget = 'body' | 'query' | 'params' | 'headers';
+import { ELYSIA_TARGET, type ElysiaTarget } from './targets';
 
 export interface ElysiaRouteSchemas {
   body?: RequestSchema;
@@ -18,14 +17,6 @@ export interface ElysiaRouteSchemas {
   params?: RequestSchema;
   headers?: RequestSchema;
 }
-
-const ELYSIA_TARGET: Record<InputTarget, ElysiaTarget> = {
-  body: 'body',
-  form: 'body',
-  query: 'query',
-  params: 'params',
-  headers: 'headers',
-};
 
 const issueLists = new WeakMap<object, readonly SchemaIssue[]>();
 
