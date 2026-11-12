@@ -33,6 +33,8 @@ type ElysiaServer = Server<any>;
 
 type ServeOptionsProvider = () => Promise<AsenaServeOptions> | AsenaServeOptions;
 
+const alreadyStarted = (): Error => new Error('ElysiaAdapter is already started; call stop() before starting it again');
+
 export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
   public override readonly name: string = 'ElysiaAdapter';
 
@@ -97,29 +99,42 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
   }
 
   public async start(options?: AsenaStartOptions): Promise<ElysiaServer> {
-    if (this.stopping !== undefined) await this.stopping;
-
-    if (this.starting !== undefined || this._app !== undefined) {
-      throw new Error('ElysiaAdapter is already started; call stop() before starting it again');
+    if (this.starting !== undefined || (this._app !== undefined && this.stopping === undefined)) {
+      throw alreadyStarted();
     }
 
-    this.starting = this.listen(options);
+    const previousStop = this.stopping;
+
+    // A stop() called from here on must wait for this start instead of sharing the earlier stop.
+    this.stopping = undefined;
+
+    const starting = previousStop !== undefined ? this.listenAfter(previousStop, options) : this.listen(options);
+
+    this.starting = starting;
 
     try {
-      return await this.starting;
+      return await starting;
     } finally {
-      this.starting = undefined;
+      if (this.starting === starting) this.starting = undefined;
     }
   }
 
   public async stop(closeActiveConnections = true): Promise<void> {
-    this.stopping ??= this.stopApp(closeActiveConnections);
+    const stopping = (this.stopping ??= this.stopApp(closeActiveConnections));
 
     try {
-      await this.stopping;
+      await stopping;
     } finally {
-      this.stopping = undefined;
+      if (this.stopping === stopping) this.stopping = undefined;
     }
+  }
+
+  private async listenAfter(previousStop: Promise<void>, options?: AsenaStartOptions): Promise<ElysiaServer> {
+    await previousStop;
+
+    if (this._app !== undefined) throw alreadyStarted();
+
+    return this.listen(options);
   }
 
   private async stopApp(closeActiveConnections: boolean): Promise<void> {

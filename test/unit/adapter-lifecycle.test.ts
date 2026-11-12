@@ -62,6 +62,40 @@ describe('ElysiaAdapter start() / stop()', () => {
     expect(await isServing(server.url.href)).toBe(false);
   });
 
+  it('stops a start() that was queued behind an earlier stop() when stop() is called again', async () => {
+    const adapter = createAdapter();
+
+    await adapter.start();
+
+    const firstStop = adapter.stop(true);
+    const starting = adapter.start();
+    const secondStop = adapter.stop(true);
+
+    await firstStop;
+    await secondStop;
+
+    const server = await starting;
+
+    expect(await isServing(server.url.href)).toBe(false);
+    expect(adapter.app).toBeUndefined();
+  });
+
+  it('refuses a second start() queued behind the same stop()', async () => {
+    const adapter = createAdapter();
+
+    await adapter.start();
+
+    const stopping = adapter.stop(true);
+    const starting = adapter.start();
+
+    await expect(adapter.start()).rejects.toThrow('already started');
+    await stopping;
+
+    const server = await starting;
+
+    expect(await isServing(server.url.href)).toBe(true);
+  });
+
   it('refuses a second start() while the first server is running', async () => {
     const adapter = createAdapter();
     const server = await adapter.start();
