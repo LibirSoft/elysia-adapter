@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import type { AsenaContext, BaseMiddleware } from '@asenajs/asena/adapter';
 import { RateLimiterMiddleware, type RateLimiterOptions } from '../../../lib/middlewares';
 import { middleware, route, startAdapter, stopAdapters } from '../support/adapter';
@@ -147,6 +147,36 @@ describe('RateLimiterMiddleware', () => {
     await hit('c');
 
     expect(limiter.keys()).toEqual(['a', 'c']);
+  });
+
+  it('keeps admitting a key when the wall clock steps backwards', async () => {
+    const app = await limitedApp(new RateLimiterMiddleware({ capacity: 2, refillRate: 10, keyGenerator: () => 'k' }));
+    const realNow = Date.now();
+
+    expect((await app.fetch('/hit')).status).toBe(200);
+
+    const clock = spyOn(Date, 'now').mockReturnValue(realNow - 3_600_000);
+
+    try {
+      expect((await app.fetch('/hit')).status).toBe(200);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('never takes tokens away when the clock it reads goes backwards', async () => {
+    const app = await limitedApp(new RateLimiterMiddleware({ capacity: 2, refillRate: 10, keyGenerator: () => 'k' }));
+    const realNow = performance.now();
+
+    expect((await app.fetch('/hit')).status).toBe(200);
+
+    const clock = spyOn(performance, 'now').mockReturnValue(realNow - 3_600_000);
+
+    try {
+      expect((await app.fetch('/hit')).status).toBe(200);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('rejects options that cannot describe a bucket', () => {

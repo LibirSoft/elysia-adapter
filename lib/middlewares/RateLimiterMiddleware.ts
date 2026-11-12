@@ -43,7 +43,7 @@ export class RateLimiterMiddleware extends MiddlewareService {
 
   public async handle(context: Context, next: () => Promise<void>): Promise<Response | void> {
     const key = this.options.keyGenerator ? this.options.keyGenerator(context) : (context.getRequestIp() ?? 'unknown');
-    const now = Date.now();
+    const now = performance.now();
     const bucket = this.take(key, now);
     const limit = String(this.capacity);
 
@@ -85,7 +85,10 @@ export class RateLimiterMiddleware extends MiddlewareService {
   }
 
   private refill(bucket: Bucket, now: number): Bucket {
-    bucket.tokens = Math.min(this.capacity, bucket.tokens + ((now - bucket.updated) / 1000) * this.refillRate);
+    bucket.tokens = Math.min(
+      this.capacity,
+      bucket.tokens + (Math.max(0, now - bucket.updated) / 1000) * this.refillRate,
+    );
     bucket.updated = now;
 
     return bucket;
