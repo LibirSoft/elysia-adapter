@@ -4,7 +4,6 @@ import type {
   AsenaStreamWriter,
   CookieExtra,
   InputMap,
-  InputTarget,
   SendOptions,
 } from '@asenajs/asena/adapter';
 import type { Context as ElysiaContext } from 'elysia';
@@ -85,14 +84,6 @@ export class ElysiaContextWrapper<I extends InputMap = Record<never, never>> imp
 
   public get input(): Readonly<I> {
     return this._state.input.input as Readonly<I>;
-  }
-
-  public setValidated(target: InputTarget, value: unknown): void {
-    this._state.input.set(target, value);
-  }
-
-  public completeValidatedInput(): void {
-    this._state.input.complete();
   }
 
   public get headers(): Record<string, string> {
