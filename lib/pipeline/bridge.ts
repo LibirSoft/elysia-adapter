@@ -75,6 +75,11 @@ export async function enter(
 export async function unwind(context: ElysiaContext, response: Response): Promise<Response> {
   const state = stateOf(context);
 
+  if (state.early) {
+    stage(context, state.early);
+    state.early = undefined;
+  }
+
   state.res = response;
 
   while (state.frames.length > 0) {
@@ -133,11 +138,17 @@ async function unwindAfterHandle(context: ElysiaContext & { responseValue?: unkn
 
   if (final !== placeholder) return final;
 
-  placeholder.headers.forEach((value, key) => {
-    set.headers[key] = value;
-  });
+  stage(context, placeholder);
 
   return undefined;
+}
+
+function stage(context: ElysiaContext, response: Response): void {
+  const headers = context.set.headers as Record<string, string>;
+
+  response.headers.forEach((value, key) => {
+    headers[key] = value;
+  });
 }
 
 export function drain(context: ElysiaContext): void {

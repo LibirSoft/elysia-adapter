@@ -17,6 +17,8 @@ export interface RequestState {
   readonly frames: Frame[];
   run?: Runner;
   res?: Response;
+  early?: Response;
+  jar?: Promise<unknown>;
   input: ValidatedInput<any>;
   headers?: Record<string, string>;
   query?: Record<string, unknown>;

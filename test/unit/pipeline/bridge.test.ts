@@ -266,6 +266,45 @@ describe('the middleware bridge', () => {
     expect([nothing.status, nothing.headers.get('x-seen'), await nothing.text()]).toEqual([200, '200', '']);
   });
 
+  it('gives res before next() a placeholder whose headers reach the answer on every exit path', async () => {
+    const seen: unknown[] = [];
+    const app = await startAdapter((adapter) => {
+      adapter.use(
+        middleware(async (ctx: AsenaContext<any, any>, next) => {
+          seen.push(ctx.res instanceof Response);
+          ctx.res.headers.set('x-pre', '1');
+          await next();
+        }),
+      );
+      adapter.registerRoute(route('GET', '/response', (ctx) => ctx.send('ok')));
+      adapter.registerRoute(route('GET', '/value', (() => ({ ok: true })) as never));
+      adapter.registerRoute(
+        route('GET', '/boom', () => {
+          throw new Error('boom');
+        }),
+      );
+      adapter.registerRoute(
+        route('GET', '/guarded', (ctx) => ctx.send('never'), {
+          middlewares: [middleware(() => new Response('short', { status: 299 }))],
+        }),
+      );
+    });
+
+    for (const [path, status] of [
+      ['/response', 200],
+      ['/value', 200],
+      ['/boom', 500],
+      ['/guarded', 299],
+      ['/nowhere', 404],
+    ] as const) {
+      const response = await app.fetch(path);
+
+      expect([path, response.status, response.headers.get('x-pre')]).toEqual([path, status, '1']);
+    }
+
+    expect(seen).toEqual([true, true, true, true, true]);
+  });
+
   it('runs the chain once for HEAD on a GET route, and for /items/ as for /items', async () => {
     let runs = 0;
     const app = await startAdapter((adapter) => {

@@ -369,33 +369,65 @@ describe('the error glue', () => {
     expect(globalRuns).toBe(1);
   });
 
-  it('gives a global middleware on an unmatched path no cookie jar: getCookie reads false, setCookie throws, getBody is {}', async () => {
+  it('hands an application error that carries code NOT_FOUND to the error handler, not the not-found handler', async () => {
+    const handled: unknown[] = [];
+    let notFoundCalls = 0;
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(
+        route(
+          'GET',
+          '/domain',
+          thrower(() => Object.assign(new Error('missing order'), { code: 'NOT_FOUND' })),
+        ),
+      );
+      adapter.registerRoute(
+        route(
+          'GET',
+          '/plain',
+          thrower(() => ({ code: 'NOT_FOUND' })),
+        ),
+      );
+      adapter.onError((error) => {
+        handled.push(error);
+
+        return new Response('conflict', { status: 409 });
+      });
+      adapter.onNotFound(() => {
+        notFoundCalls++;
+
+        return new Response('miss', { status: 404 });
+      });
+    });
+
+    expect((await app.fetch('/domain')).status).toBe(409);
+    expect((await app.fetch('/plain')).status).toBe(409);
+    expect(handled).toEqual([expect.objectContaining({ message: 'missing order' }), { code: 'NOT_FOUND' }]);
+    expect(notFoundCalls).toBe(0);
+  });
+
+  it("gives a global middleware on an unmatched path a cookie jar built by Elysia's parseCookie; getBody is {}", async () => {
     const seen: Record<string, unknown> = {};
+    const { logger, entries } = recordingLogger();
     const app = await startAdapter((adapter) => {
       adapter.use(
         middleware(async (ctx: ElysiaContextWrapper, next) => {
           seen.cookie = await ctx.getCookie('a');
           seen.body = await ctx.getBody();
           seen.header = ctx.headers['x-h'];
-
-          try {
-            await ctx.setCookie('b', '1');
-          } catch (error) {
-            seen.setCookie = (error as Error).message;
-          }
-
+          await ctx.setCookie('b', '1');
+          await ctx.deleteCookie('a');
           await next();
         }),
       );
-    });
-    const response = await app.fetch('/nowhere', { headers: { cookie: 'a=1', 'x-h': 'v' } });
+    }, logger);
+    const response = await app.fetch('/wp-login.php', { headers: { cookie: 'a=1', 'x-h': 'v' } });
 
     expect(response.status).toBe(404);
-    expect(seen).toEqual({
-      cookie: false,
-      body: {},
-      header: 'v',
-      setCookie: expect.stringContaining('no cookie jar'),
-    });
+    expect(seen).toEqual({ cookie: '1', body: {}, header: 'v' });
+    expect(response.headers.getSetCookie()).toEqual([
+      expect.stringMatching(/^b=1/),
+      expect.stringMatching(/^a=; Max-Age=0; Path=\/; Expires=/),
+    ]);
+    expect(entries.filter((entry) => entry.level === 'error')).toEqual([]);
   });
 });

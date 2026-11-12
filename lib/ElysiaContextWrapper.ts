@@ -8,14 +8,26 @@ import type {
   SendOptions,
 } from '@asenajs/asena/adapter';
 import type { Context as ElysiaContext } from 'elysia';
+import { parseCookie } from 'elysia/cookies';
 import { signCookie, unsignCookie } from 'elysia/utils';
 import { stateOf, type RequestState } from './pipeline/state';
 import { createStream, type StreamCallback, type StreamErrorCallback } from './stream';
 
 type Jar = Record<string, { value: unknown; set(options: Record<string, unknown>): unknown }>;
 
-const secretOf = (secret: string | BufferSource): string =>
-  typeof secret === 'string' ? secret : new TextDecoder().decode(secret);
+const strictUtf8 = new TextDecoder('utf-8', { fatal: true });
+
+function secretOf(secret: string | BufferSource): string {
+  if (typeof secret === 'string') return secret;
+
+  try {
+    return strictUtf8.decode(secret);
+  } catch {
+    throw new TypeError(
+      "ElysiaAdapter: a BufferSource cookie secret that is not valid UTF-8 is refused - Elysia signs with the secret's text, so the invalid bytes would be replaced and distinct secrets could collide",
+    );
+  }
+}
 
 function headerMap(request: Request): Record<string, string> {
   const headers: Record<string, string> = {};
@@ -60,7 +72,7 @@ export class ElysiaContextWrapper<I extends InputMap = Record<never, never>> imp
   }
 
   public get res(): Response {
-    return this._state.res;
+    return this._state.res ?? (this._state.early ??= new Response(null));
   }
 
   public set res(response: Response) {
@@ -142,7 +154,7 @@ export class ElysiaContextWrapper<I extends InputMap = Record<never, never>> imp
   }
 
   public async getCookie(name: string, secret?: string | BufferSource): Promise<string | false> {
-    const value = textOrUndefined(this.jar()?.[name]?.value);
+    const value = textOrUndefined((await this.jar())[name]?.value);
 
     if (value === undefined) return false;
     if (secret === undefined) return value;
@@ -153,11 +165,11 @@ export class ElysiaContextWrapper<I extends InputMap = Record<never, never>> imp
   public async setCookie(name: string, value: string, options?: CookieExtra<Record<string, unknown>>): Promise<void> {
     const stored = options?.secret !== undefined ? await signCookie(value, secretOf(options.secret)) : value;
 
-    this.requireJar('setCookie')[name].set({ ...options?.extraOptions, value: stored });
+    (await this.jar())[name].set({ ...options?.extraOptions, value: stored });
   }
 
   public async deleteCookie(name: string, options?: CookieExtra<Record<string, unknown>>): Promise<void> {
-    this.requireJar('deleteCookie')[name].set({
+    (await this.jar())[name].set({
       path: '/',
       ...options?.extraOptions,
       value: '',
@@ -263,20 +275,14 @@ export class ElysiaContextWrapper<I extends InputMap = Record<never, never>> imp
     return this._state.query ?? this._context.query ?? {};
   }
 
-  private jar(): Jar | undefined {
-    return (this._context as { cookie?: Jar }).cookie;
-  }
+  private async jar(): Promise<Jar> {
+    const own = (this._context as { cookie?: Jar }).cookie;
 
-  private requireJar(member: string): Jar {
-    const jar = this.jar();
+    if (own) return own;
 
-    if (!jar) {
-      throw new Error(
-        `ElysiaAdapter: ${member} has no cookie jar here - Elysia builds none for a request that matched no route`,
-      );
-    }
+    this._state.jar ??= parseCookie(this._context.set, this.req.headers.get('cookie'));
 
-    return jar;
+    return this._state.jar as Promise<Jar>;
   }
 
   private stagedHeaders(): Record<string, string> {

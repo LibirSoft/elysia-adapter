@@ -132,6 +132,52 @@ describe('ElysiaContextWrapper on a listening adapter', () => {
     });
   });
 
+  it('signs with a UTF-8 BufferSource secret as with its text, and refuses a secret that is not UTF-8', async () => {
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(
+        route('GET', '/sign/:kind', async (ctx) => {
+          const secrets: Record<string, BufferSource> = {
+            utf8: new TextEncoder().encode('secret'),
+            a: new Uint8Array([0x80, 1]),
+            b: new Uint8Array([0xff, 1]),
+          };
+
+          try {
+            await ctx.setCookie('s', 'payload', { secret: secrets[ctx.getParam('kind')] });
+          } catch (error) {
+            return json({ error: (error as Error).message });
+          }
+
+          return json({ ok: true });
+        }),
+      );
+      adapter.registerRoute(
+        route('GET', '/read', async (ctx) => {
+          try {
+            return json({ value: await ctx.getCookie('s', new Uint8Array([0x80, 1])) });
+          } catch (error) {
+            return json({ error: (error as Error).message });
+          }
+        }),
+      );
+    });
+    const utf8 = (await app.fetch('/sign/utf8')).headers.get('set-cookie') ?? '';
+
+    expect(decodeURIComponent(utf8.split(';')[0].slice('s='.length))).toBe(await signCookie('payload', 'secret'));
+
+    for (const kind of ['a', 'b']) {
+      expect(await (await app.fetch(`/sign/${kind}`)).json()).toEqual({
+        error: expect.stringContaining('not valid UTF-8'),
+      });
+    }
+
+    const forged = await signCookie('payload', new TextDecoder().decode(new Uint8Array([0xff, 1])));
+
+    expect(await (await app.fetch('/read', { headers: { cookie: `s=${encodeURIComponent(forged)}` } })).json()).toEqual(
+      { error: expect.stringContaining('not valid UTF-8') },
+    );
+  });
+
   it("appends jar cookies after a returned Response's own Set-Cookie (B25)", async () => {
     const app = await startAdapter((adapter) => {
       adapter.registerRoute(

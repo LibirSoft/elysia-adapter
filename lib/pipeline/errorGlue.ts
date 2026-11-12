@@ -89,7 +89,7 @@ async function answer(context: ErrorHookContext, deps: ErrorGlueDeps): Promise<R
     if (shortCircuit) return shortCircuit;
   }
 
-  if (context.code === 'NOT_FOUND' || uncarry(context.error) instanceof NotFoundError) {
+  if (uncarry(context.error) instanceof NotFoundError) {
     return answerNotFound(context, deps);
   }
 

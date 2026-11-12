@@ -19,7 +19,7 @@ The rows of `errors.md` apply: core hands the adapter one `ErrorHandler` (the `@
 
 | Behaviour | Level | Elysia mechanism | Glue | Why E1 failed (test) | E3 would do |
 | --- | --- | --- | --- | --- | --- |
-| `@NotFound` with `{ path, method }` | E2 | Elysia's `NOT_FOUND` in `onError` for unmatched paths and method misses (B6, B23) | `{ path: context.path, method: request.method.toUpperCase() }`; a decline or a throw gets the default 404 | - | - |
+| `@NotFound` with `{ path, method }` | E2 | Elysia's `NOT_FOUND` in `onError` for unmatched paths and method misses (B6, B23) | `{ path: context.path, method: request.method.toUpperCase() }`; a decline or a throw gets the default 404; only a `NotFoundError` instance counts as not-found, because Elysia's `code` is copied from any thrown value's own `code`, so an application error carrying `code: 'NOT_FOUND'` goes to `@Catch` | - | - |
 | global middlewares around a not-found answer | E2 | as above | the glue drives the global entry hooks, then answers, then unwinds | no `derive` runs for an unmatched request (B23) | - |
 | thrown non-`Error` values reach `@Catch()` unchanged | E1 / E2 | `onError` receives every non-nullish value unchanged (B7, `test/unit/elysia/errors-thrown.test.ts`) | carrier error for `null` / `undefined` | Elysia crashes on a nullish throw (B42) | - |
 
