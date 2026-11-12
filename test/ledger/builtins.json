@@ -2,6 +2,7 @@
   "pass": [
     "P1.builtins.001",
     "P1.builtins.002",
+    "P1.builtins.003",
     "P1.builtins.004",
     "P1.builtins.005",
     "P1.builtins.006",
@@ -13,7 +14,5 @@
   ],
   "skip": {},
   "red": {},
-  "pending": {
-    "P1.builtins.003": "WP-13"
-  }
+  "pending": {}
 }
