@@ -6,12 +6,14 @@ Owner: stage 7 (WP-12); `.003` in WP-13.
 
 | Registered | Pass | Skip | Red | Pending |
 | --- | --- | --- | --- | --- |
-| 11 | 10 | 0 | 0 | 1 |
+| 11 | 11 | 0 | 0 | 0 |
 
 - `.001`, `.002`, `.004`-`.007` (CORS) and `.010`-`.013` (rate limiter) pass.
-- `.003` (SSE behind CORS) stays `pending` under WP-13: on this branch `streamSSE` is the stage 1 skeleton and the
-  scenario fails with `Expected: 200` / `Received: 500` before any CORS assertion. The CORS half is covered by `.002`
-  and by the unit test "keeps the CORS headers on an error answer".
+- `.003` (SSE behind CORS) passes since the streaming and built-ins stages were merged (WP-13), with no code change:
+  the CORS middleware stages its headers through `setResponseHeader` (`set.headers`) before `next()`, and Elysia's
+  stream handler applies `set.headers` to the streamed response (B37), next to the SSE headers the handler glue
+  copies from the stream placeholder. On the stage 7 branch alone it failed `Expected: 200` / `Received: 500`
+  because `streamSSE` was still the skeleton.
 - `P1.smoke.004` (same CORS class, route-level) passes; see "Shared-file edits".
 
 ## Elysia-first log
@@ -21,6 +23,7 @@ Owner: stage 7 (WP-12); `.003` in WP-13.
 | CORS and rate limiting as built-ins | E1 (on the stage 2 bridge) | none of their own: both are Asena middlewares written against `AsenaContext` (`req.headers`, `setResponseHeader`, `appendResponseHeader`, `getRequestIp`) and run on the `derive` / `onAfterHandle` bridge | none beyond the bridge | - | `@elysiajs/cors` or another plugin dependency |
 | a preflight short-circuit carries the headers staged before it | E1 | the middleware returns a bare `new Response(null, { status: 204 })`; the bridge hands it to `status(...)` and Elysia merges `set.headers` into it (B25) | none | - (`test/unit/middlewares/cors.test.ts`: "keeps an earlier middleware's staged header on the preflight answer") | building the 204 from a header snapshot of our own |
 | a global preflight for a method or path with no route | E1 (on the stage 2 bridge) | Elysia raises `NOT_FOUND`; the `onError` hook drives the global middlewares (B23) and the CORS short-circuit answers 204 | none beyond the error glue | - (`cors.test.ts`: "answers a preflight for a path with no route when it is global") | an adapter-owned `OPTIONS /*` route |
+| CORS headers on a streamed (SSE) answer | E1 (on the bridge) | `set.headers` staged before the generator is returned is applied by Elysia's stream handler (B37) | none beyond the stream placeholder of `streaming.md` | - | - |
 | a 429 never runs the handler | E1 (on the bridge) | the short-circuit `Response` ends the `derive` chain | none | - | - |
 | the default rate-limit key is the client IP | E1 | `context.server.requestIP` through `getRequestIp()` (stage 2) | `'unknown'` when there is none (unix socket) | - | - |
 

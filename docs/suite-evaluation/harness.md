@@ -6,21 +6,22 @@ Owner: stage 2 (WP-07; `.020` in WP-11).
 
 | Registered | Pass | Skip | Red | Pending |
 | --- | --- | --- | --- | --- |
-| 10 | 8 | 1 | 0 | 1 |
+| 10 | 9 | 1 | 0 | 0 |
 
-`P1.harness.011` is skipped with `[cap:optional.zodValidator]`; `.020` (a WebSocket over the unix socket) is pending
-under WP-11.
+`P1.harness.011` is skipped with `[cap:optional.zodValidator]`; `.020` (a WebSocket over the unix socket) passes since
+WP-11 (`websocket.md`).
 
 ## Elysia-first log
 
 | Behaviour | Level | Elysia mechanism | Glue |
 | --- | --- | --- | --- |
 | core's `createTestApp` / `createWebTest` with `dispatch: 'socket'` | E2 | `app.listen({ unix })` (B18) | `hostname` / `port` dropped when `unix` is set (see `lifecycle.md`) |
+| a WebSocket over the harness's unix socket (`.020`) | E1 | `.ws()` upgrade over `ws+unix://` (B18, B39) | none beyond `websocket.md` |
 
 ## First-failure log
 
 None: the eight harness scenarios in stage 2's scope passed on the walking skeleton and kept passing through WP-03 to
-WP-07.
+WP-07; `.020` passed on the first full run of the WebSocket stage.
 
 ## Findings
 
