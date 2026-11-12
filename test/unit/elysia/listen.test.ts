@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
+import { randomPort } from '@asenajs/adapter-conformance/helpers';
 import { Elysia } from 'elysia';
-import { listen, randomPort, silenced, socketPath, stopAll, urlOf } from './helpers';
+import { listen, silenced, socketPath, stopAll, urlOf } from './helpers';
 
 afterEach(stopAll);
 

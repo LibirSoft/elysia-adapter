@@ -27,10 +27,6 @@ export function socketPath(): string {
   return join(dir, 'app.sock');
 }
 
-export function randomPort(): number {
-  return 10000 + Math.floor(Math.random() * 22000);
-}
-
 export async function stopAll(): Promise<void> {
   for (const app of started.splice(0)) {
     if (app.server) await app.stop(true);
