@@ -2,7 +2,7 @@ import { type ErrorHandler, HttpException, isHttpException, type NotFoundHandler
 import type { ServerLogger } from '@asenajs/asena/logger';
 import { type Context as ElysiaContext, NotFoundError, ParseError } from 'elysia';
 import { uncarry } from '../errors';
-import { driveGlobals, type GlobalMiddleware, unwind } from './bridge';
+import { driveMiddlewares, type GlobalMiddleware, unwind } from './bridge';
 import { type RouteTable, wrapperOf } from './routes';
 import { stateOf } from './state';
 
@@ -84,7 +84,7 @@ async function answerNotFound(context: ElysiaContext, deps: ErrorGlueDeps): Prom
 
 async function answer(context: ErrorHookContext, deps: ErrorGlueDeps): Promise<Response> {
   if (!stateOf(context).entered) {
-    const shortCircuit = await driveGlobals(context, deps.globals, deps.routes);
+    const shortCircuit = await driveMiddlewares(context, deps.globals, deps.routes);
 
     if (shortCircuit) return shortCircuit;
   }

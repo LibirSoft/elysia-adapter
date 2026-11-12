@@ -172,7 +172,7 @@ Observations from the stage 1 and 2 runs, to be completed:
 | SE-validation-03 | GAP | validation | no scenario checks that `getBody()` / `getParseBody()` return the validated output |
 | SE-validation-04 | GAP | validation | the contract 415 rule is untested for an untyped or unparsed media type |
 | SE-validation-05 | ELYSIA-LIMIT | validation | a query contract switches Elysia's query parser: commas split, JSON-looking values parsed |
-| SE-validation-06 | ELYSIA-LIMIT, GAP | validation | a body contract on GET / HEAD is never validated by Elysia; the adapter refuses the request |
+| SE-validation-06 | ELYSIA-LIMIT, GAP | validation | a body contract on GET / HEAD is never validated by Elysia; the adapter refuses the route at registration |
 | SE-static-01 | OVERSPEC | static | a `@Page`'s trailing-slash spelling is required but not documented |
 | SE-static-02 | OVERSPEC | static | `.024` matches the first-party error text (C6) |
 | SE-lifecycle-01 | GAP | lifecycle | a second app on a taken port is untested (B19) |

@@ -47,8 +47,14 @@ failure above was identified from the printed diff alone.
 ### SE-context-01 (OVERSPEC)
 
 - Observation: `P1.context.008` requires `getBody()` to resolve `{}` for an `application/json` body that is only
-  whitespace. Elysia's parser answers such a body with `ParseError` before any hook the adapter owns sees it.
-- Evidence: `test/unit/elysia/input.test.ts` ("[B34] a whitespace-only JSON body ..."); the assertion is
+  whitespace. Elysia's default JSON parser answers such a body with `ParseError`. The adapter's global `parse` hook
+  (`retainBody`) runs before that parser and could read the body from a clone, so the ordering is not the obstacle.
+  The rejected E2 design: in that hook, read the clone's text and return `{}` for a whitespace-only
+  `application/json` body, so Elysia skips its own parser. Rejected because section 3.3 allows a parse-hook parser
+  only for a content type Elysia does not parse; answering for `application/json` takes Elysia's JSON parse step over
+  for those requests, which the request-input line lists as E3, and it reads every JSON body a second time.
+- Evidence: `test/unit/elysia/input.test.ts` ("[B34] a whitespace-only JSON body ..." and "[B34] a parse hook that
+  returns nothing keeps the default parser", which pins that a parse hook runs first); the assertion is
   `dist/areas/context/scenarios.js:248`. `AsenaContext.getBody` documents no empty-body rule.
 - Why it matters to a third-party author: an adapter on a framework with its own body parser cannot meet it without
   replacing that parser for JSON.

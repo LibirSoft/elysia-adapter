@@ -24,7 +24,7 @@ Owner: stage 2 (WP-06, section "contract", `.020`-`.031`); stage 3 (WP-08, secti
 | invalid JSON | E2 | `ParseError` (B34) | `HttpException(400)` in the error glue | - | - |
 | boot-time checks | E1 | - | `registerRoute` runs core's `assertRouteContract` and `assertContextAdapter(contextClass, 'elysia-adapter')` | - | - |
 | a query contract keeps the query's raw strings | red (no scenario) | a Standard Schema `query` switches Elysia to `parseQueryStandardSchema`: a value with `,` is split, `[...]` / `{...}` are JSON-parsed, a repeated key becomes an array (B35) | none: the schema and `getQuery` / `getQueryAll` / `getAllQueries` see that shape | `validation.test.ts` ("a Standard Schema query switches Elysia to a parser ...") | parse the query string with `URLSearchParams` and validate it outside Elysia |
-| a body / form contract on a GET or HEAD route | E2 (refusal) | Elysia never validates a body on GET / HEAD (B35) | the body-rule `derive` fails such a request with an internal error before the handler runs | `validation.test.ts` ("a body schema on a GET or HEAD route is never validated") | run the body schema outside Elysia on an empty body |
+| a body / form contract on a GET or HEAD route | E2 (refusal) | Elysia never validates a body on GET / HEAD (B35) | `registerRoute` rejects such a route, so the application fails at boot | `validation.test.ts` ("a body schema on a GET or HEAD route is never validated") | run the body schema outside Elysia on an empty body |
 | the documented validation order body/form -> query -> params -> headers | red | Elysia validates headers -> params -> query -> body (B35) | - | `validation.test.ts` (B35) | validate the contract in the adapter's own order with `prepareContextValidation`, outside Elysia |
 
 ### First-failure log
@@ -108,11 +108,12 @@ global middleware must see `input` throw (`.031`).
 - Observation: Elysia only emits body validation when the method may carry a body, so a `body` or `form` contract on a
   GET or HEAD route is never run and `ctx.input.body` is `undefined` even for a required schema. Core and the hono
   reference validate the empty body as `undefined` and answer 400 for a required schema. The schema cannot be run
-  outside Elysia (E3), so the adapter refuses the request: the body-rule `derive` throws an internal error naming the
-  route before the handler runs (500, logged). No scenario declares a body contract on a GET route.
+  outside Elysia (E3), so the adapter refuses the route: `registerRoute` throws an error naming the route, next to
+  core's `assertRouteContract`, and the application fails at boot. No scenario declares a body contract on a GET
+  route.
 - Evidence: `test/unit/elysia/validation.test.ts` ("[B35] a body schema on a GET or HEAD route is never
-  validated"); `test/unit/contract/contract.test.ts` ("fails a GET or HEAD request whose route declares a body or
-  form contract"); `node_modules/elysia/dist/compose.mjs:262`.
+  validated"); `test/unit/contract/contract.test.ts` ("rejects at registration a GET or HEAD route that declares a
+  body or form contract"); `node_modules/elysia/dist/compose.mjs:262`.
 - Proposed change: a contract scenario with a required body schema on a GET route, expecting the 400 core's rule
   gives; the contract doc comments could also say whether a body contract on GET is allowed at all.
 - Status: confirmed.

@@ -17,7 +17,7 @@ calls, `red` when only E3 would reach it), the Elysia mechanism, the glue, why E
 | context | the glue sees every property | E1 | static analysis gives everything to a function that passes the context on (B21) | none | a dynamic reader gets nothing (`input.test.ts`) | - |
 | context | headers, body, params, query | E1 / E2 | `context.headers` / `body` / `params` / `query` | snapshot before validation; headers from `request.headers` on the not-found context | the not-found context has no `headers` (B23, `input.test.ts`) | - |
 | context | repeated query keys | red | `context.query` keeps the last value (B31) | - | `input.test.ts` | `URLSearchParams` on the URL |
-| context | whitespace-only JSON body | red | `ParseError` (B34) | - | `input.test.ts` | a second JSON parser |
+| context | whitespace-only JSON body | red | `ParseError` (B34) | - | `input.test.ts` | answer `{}` from the adapter's parse hook for `application/json`, taking over a parse step Elysia already owns |
 | context | raw body reads | E2 | Elysia's parser consumes the body | a `parse` hook keeps `request.clone()` | - | - |
 | context | cookies | E2 | the cookie jar, `signCookie` / `unsignCookie` (B33) | JSON-parsed values back to strings; delete through `set` | `input.test.ts` | - |
 | context | a JSON-looking cookie's original text | red (no scenario) | the jar JSON-parses it and keeps no text (B33) | - | `input.test.ts` | parse the `Cookie` header outside the jar |
@@ -32,7 +32,7 @@ calls, `red` when only E3 would reach it), the Elysia mechanism, the glue, why E
 | validation | contract schemas | E2 | the route's `{ body, query, params, headers }` take Standard Schema (B35) | a delegating wrapper keeps the issue list; `ValidatedInput` filled from the validated values | `.all` re-validates and lists nothing for async schemas (`validation.test.ts`) | - |
 | validation | contract body rules | E2 | Elysia's parser (B34) | `derive` hook for 415; `parse` hook for `+json` | a parse-hook error becomes `ParseError` (`validation.test.ts`) | - |
 | validation | raw query strings on a query contract | red (no scenario) | a Standard Schema query uses `parseQueryStandardSchema`: commas split, JSON parsed (B35) | - | `validation.test.ts` | parse the URL and validate outside Elysia |
-| validation | body / form contract on GET or HEAD | E2 (refusal) | Elysia never validates a body on GET / HEAD (B35) | the body-rule `derive` fails the request with an internal error | `validation.test.ts` | run the schema outside Elysia |
+| validation | body / form contract on GET or HEAD | E2 (refusal) | Elysia never validates a body on GET / HEAD (B35) | `registerRoute` rejects the route at boot | `validation.test.ts` | run the schema outside Elysia |
 | validation | validation order | red | headers -> params -> query -> body (B35) | - | `validation.test.ts` | validate the contract outside Elysia |
 | static | HTML routes | E1 | `app.get(path, bundle)` registered before any pipeline hook | boot-time collision check | - | - |
 | static | the trailing-slash spelling of a page | red | the bundle is native only on its exact path (B30) | - | `html.test.ts` | a handler that reads the bundle |

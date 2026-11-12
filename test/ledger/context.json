@@ -34,7 +34,7 @@
     "P1.context.008": {
       "class": "OVERSPEC",
       "level": "E1",
-      "reason": "Elysia's JSON parser raises ParseError for a whitespace-only application/json body before any adapter hook runs (B34); answering {} needs a second JSON parser for a content type Elysia already parses (E3). The getBody contract states no empty-body rule",
+      "reason": "Elysia's default JSON parser raises ParseError for a whitespace-only application/json body (B34). The adapter's global parse hook runs first, but the E2 design that returns {} from it for such a body takes Elysia's parse step over for application/json, a content type Elysia already parses (E3 under section 3.3), so it was rejected. The getBody contract states no empty-body rule",
       "evidence": "test/unit/elysia/input.test.ts",
       "finding": "SE-context-01",
       "symptom": "assertion"

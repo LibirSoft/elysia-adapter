@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { ASENA_CONTEXT_CONTRACT, type RequestSchemas } from '@asenajs/asena/adapter';
 import { t } from 'elysia';
 import { defineContext } from '../../../lib/defineContext';
+import { ElysiaAdapter } from '../../../lib/ElysiaAdapter';
 import { recordingLogger, route, startAdapter, stopAdapters } from '../support/adapter';
 import { failing, object, probe, schema } from './schemas';
 
@@ -158,31 +159,27 @@ describe('route context contracts on Elysia schemas', () => {
     expect(seen.calls).toBe(1);
   });
 
-  it('fails a GET or HEAD request whose route declares a body or form contract, which Elysia would skip', async () => {
-    const seen = probe();
-    const { logger, entries } = recordingLogger();
-    let handled = 0;
-    const handler = (ctx: any) => {
-      handled++;
+  it('rejects at registration a GET or HEAD route that declares a body or form contract, which Elysia would skip', () => {
+    const cases: [string, RequestSchemas][] = [
+      ['GET', { body: object('body', ['name'], probe()) }],
+      ['HEAD', { body: object('body', ['name'], probe()) }],
+      ['GET', { form: object('form', ['name'], probe()) }],
+    ];
 
-      return ctx.send({ input: ctx.input });
-    };
-    const app = await startAdapter((adapter) => {
-      adapter.registerRoute(contractRoute('GET', '/get-body', { body: object('body', ['name'], seen) }, handler));
-      adapter.registerRoute(contractRoute('HEAD', '/head-body', { body: object('body', ['name'], seen) }, handler));
-      adapter.registerRoute(contractRoute('GET', '/get-form', { form: object('form', ['name'], seen) }, handler));
-    }, logger);
+    for (const [method, schemas] of cases) {
+      const adapter = new ElysiaAdapter({ logger: recordingLogger().logger });
 
-    expect((await app.fetch('/get-body')).status).toBe(500);
-    expect((await app.fetch('/head-body', { method: 'HEAD' })).status).toBe(500);
-    expect(
-      (await app.fetch('/get-form', { headers: { 'content-type': 'application/x-www-form-urlencoded' } })).status,
-    ).toBe(500);
-    expect(handled).toBe(0);
-    expect(seen.calls).toBe(0);
-    expect(String(entries.find((entry) => entry.level === 'error')?.meta?.error?.message)).toContain(
-      'Elysia does not validate a request body on GET or HEAD',
-    );
+      expect(() => adapter.registerRoute(contractRoute(method, '/no-body', schemas))).toThrow(
+        `ElysiaAdapter: ${method} /no-body declares a body or form contract, but Elysia does not validate a request ` +
+          'body on GET or HEAD',
+      );
+    }
+
+    expect(() =>
+      new ElysiaAdapter({ logger: recordingLogger().logger }).registerRoute(
+        contractRoute('POST', '/with-body', { body: object('body', ['name'], probe()) }),
+      ),
+    ).not.toThrow();
   });
 
   it('on a route with a query contract, reads the query as Elysia’s Standard Schema parser shaped it (B35)', async () => {

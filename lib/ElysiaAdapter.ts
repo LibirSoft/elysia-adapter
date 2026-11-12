@@ -34,6 +34,7 @@ import { createStaticHandler } from './static';
 import type { ElysiaAdapterOptions } from './types/ElysiaAdapterOptions';
 import type { ValidationSchema } from './types/ValidationSchema';
 import {
+  assertBodyContractMethod,
   contractRouteSchemas,
   createBodyRules,
   createContractTranslator,
@@ -106,6 +107,7 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
     const label = `${params.method.toUpperCase()} ${params.path}`;
 
     assertRouteContract(params, params.contextClass, label);
+    assertBodyContractMethod(params.contextContract, params.method.toUpperCase(), label);
     assertContextAdapter(params.contextClass, ELYSIA_ADAPTER_ID);
     this.routes.push(params);
   }
@@ -279,13 +281,13 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
         })
       : undefined;
     const plugin = new Elysia();
-    const entry = { contextClass: route.contextClass, contract };
+    const entry = { contextClass: route.contextClass, contract, middlewares: route.middlewares ?? [] };
 
     if (contract) plugin.onParse(parsePlusJson);
 
     for (const hook of deps.entryHooks(route.middlewares ?? [])) plugin.derive(hook as never);
 
-    if (contract) plugin.derive(createBodyRules(contract, method));
+    if (contract) plugin.derive(createBodyRules(contract));
     if (legacy?.perRequest) plugin.derive(legacy.perRequest as never);
 
     if (legacy) {

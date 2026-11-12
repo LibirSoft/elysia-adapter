@@ -157,7 +157,7 @@ describe('the middleware bridge', () => {
     }
 
     expect(entered['/invalid']).toEqual(['global:in', 'route:in']);
-    expect(entered['/malformed']).toEqual(['global:in']);
+    expect(entered['/malformed']).toEqual(['global:in', 'route:in']);
 
     expect(statuses).toEqual({
       '/ok': 200,

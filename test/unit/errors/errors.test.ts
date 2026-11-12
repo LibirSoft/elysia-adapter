@@ -293,6 +293,52 @@ describe('the error glue', () => {
     expect(seen).toEqual(['in', 400]);
   });
 
+  it('runs the route middlewares after the globals before answering a malformed JSON body, so a guard still answers', async () => {
+    const seen: string[] = [];
+    const app = await startAdapter((adapter) => {
+      adapter.use(
+        middleware(async (_ctx, next) => {
+          seen.push('global');
+          await next();
+        }),
+      );
+      adapter.registerRoute(
+        route('POST', '/guarded', (ctx) => ctx.send('never'), {
+          middlewares: [
+            middleware(async (_ctx, next) => {
+              seen.push('controller');
+              await next();
+            }),
+            middleware(() => {
+              seen.push('guard');
+
+              return new Response('Unauthorized', { status: 401 });
+            }),
+          ],
+        }),
+      );
+      adapter.registerRoute(
+        route('POST', '/open', (ctx) => ctx.send('never'), {
+          middlewares: [
+            middleware(async (ctx: ElysiaContextWrapper, next) => {
+              seen.push('route:in');
+              await next();
+              seen.push(`route:${ctx.res.status}`);
+            }),
+          ],
+        }),
+      );
+    });
+    const malformed = { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{bad' };
+    const guarded = await app.fetch('/guarded', malformed);
+
+    expect([guarded.status, await guarded.text()]).toEqual([401, 'Unauthorized']);
+    expect(seen.splice(0)).toEqual(['global', 'controller', 'guard']);
+
+    expect((await app.fetch('/open', malformed)).status).toBe(400);
+    expect(seen).toEqual(['global', 'route:in', 'route:400']);
+  });
+
   it('answers a NotFoundError thrown on a matched route through the not-found handler, without a second global run', async () => {
     let globalRuns = 0;
     const reported: unknown[] = [];

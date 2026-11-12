@@ -148,7 +148,7 @@ export function drain(context: ElysiaContext): void {
   for (const frame of state.frames.splice(0)) frame.release();
 }
 
-export async function driveGlobals(
+export async function driveMiddlewares(
   context: ElysiaContext,
   globals: readonly GlobalMiddleware[],
   routes: RouteTable,
@@ -156,6 +156,14 @@ export async function driveGlobals(
   for (const { middleware, config } of globals) {
     if (!shouldApplyMiddleware(context.path, config)) continue;
 
+    const answer = await enter(context, middleware, routes);
+
+    if (answer) return answer;
+  }
+
+  const matched = routes.find(context.request.method, (context as { route?: string }).route);
+
+  for (const middleware of matched?.middlewares ?? []) {
     const answer = await enter(context, middleware, routes);
 
     if (answer) return answer;
