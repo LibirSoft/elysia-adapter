@@ -1,10 +1,8 @@
 {
-  "pass": ["P1.smoke.001", "P1.smoke.003"],
+  "pass": ["P1.smoke.001", "P1.smoke.003", "P1.smoke.004"],
   "skip": {
     "P1.smoke.002": "optional.zodValidator"
   },
   "red": {},
-  "pending": {
-    "P1.smoke.004": "WP-12"
-  }
+  "pending": {}
 }

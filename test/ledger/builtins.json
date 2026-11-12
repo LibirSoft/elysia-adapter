@@ -1,15 +1,16 @@
 {
-  "pass": [],
+  "pass": [
+    "P1.builtins.001",
+    "P1.builtins.002",
+    "P1.builtins.004",
+    "P1.builtins.005",
+    "P1.builtins.006",
+    "P1.builtins.007"
+  ],
   "skip": {},
   "red": {},
   "pending": {
-    "P1.builtins.001": "WP-12",
-    "P1.builtins.002": "WP-12",
     "P1.builtins.003": "WP-13",
-    "P1.builtins.004": "WP-12",
-    "P1.builtins.005": "WP-12",
-    "P1.builtins.006": "WP-12",
-    "P1.builtins.007": "WP-12",
     "P1.builtins.010": "WP-12",
     "P1.builtins.011": "WP-12",
     "P1.builtins.012": "WP-12",
