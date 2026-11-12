@@ -133,7 +133,38 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
     this._app = undefined;
   }
 
+  private warnUnapplied(): void {
+    const unapplied: string[] = [];
+
+    if (this.globalMiddlewares.length > 0) {
+      const count = this.globalMiddlewares.length;
+
+      unapplied.push(`${count} global middleware${count === 1 ? '' : 's'} (WP-04)`);
+    }
+
+    for (const route of this.routes) {
+      const label = `${route.method.toUpperCase()} ${route.path}`;
+
+      if (route.middlewares?.length) unapplied.push(`middlewares on ${label} (WP-04)`);
+      if (route.validator) unapplied.push(`validator on ${label} (WP-06)`);
+      if (route.contextContract) unapplied.push(`context contract on ${label} (WP-06)`);
+      if (route.staticServe) unapplied.push(`static serve on ${label} (WP-09)`);
+    }
+
+    if (this.errorHandler) unapplied.push('onError handler (WP-05)');
+    if (this.notFoundHandler) unapplied.push('onNotFound handler (WP-05)');
+
+    if (unapplied.length === 0) return;
+
+    this.logger.warn(
+      `ElysiaAdapter: not applied yet, requests run without them: ${unapplied.join('; ')}. ` +
+        'Do not rely on this build for guarded or validated routes.',
+    );
+  }
+
   private async listen(options?: AsenaStartOptions): Promise<ElysiaServer> {
+    this.warnUnapplied();
+
     const resolved = this.serveOptionsProvider ? await this.serveOptionsProvider() : undefined;
     const app = new Elysia({ handler: { standardHostname: false } });
 
