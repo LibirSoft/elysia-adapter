@@ -27,7 +27,7 @@ middleware onion, errors, not-found, validation, streaming and WebSockets - ends
   one; one (M35, the safety-net drain) is caught by nothing because no leaking exit path exists.
 - The conformance run alone covers 92.78 % of the lines of `lib/` (99.14 % with this repo's unit tests); the largest
   gap is the whole legacy validator path behind `optional.zodValidator: false` (19.67 % of `legacy.ts`).
-- 65 findings, counted by their first type: 32 `GAP`, 14 `DOC`, 8 `ELYSIA-LIMIT`, 5 `OVERSPEC`, 2 `WRONG-REASON`,
+- 66 findings, counted by their first type: 33 `GAP`, 14 `DOC`, 8 `ELYSIA-LIMIT`, 5 `OVERSPEC`, 2 `WRONG-REASON`,
   2 `MESSAGE` and 2 positive notes; 5 entries carry a second type (section 6).
 
 ## 1. Setup under test
@@ -126,6 +126,7 @@ where the checkpoint did not record them.
 | WP-12 built-ins (stage 7, own branch) | `f289601` | 256 | 189 | 52 | 15 | - | 3.4 s |
 | WP-13 merged, ledger final, run 1 / 2 / 3 | `61a4a85` | 256 | 232 | 9 | 15 | 0 | 3.92 / 3.90 / 3.92 s |
 | WP-14 after the dead-code removal and new tests, run 4 / 5 / 6 | `009e1fd` | 256 | 232 | 9 | 15 | 0 | 3.92 / 3.86 / 3.88 s |
+| Final review round 1: middleware redirect fix (SE-middleware-05), refactors, run 7 / 8 / 9 | `197e979` | 256 | 232 | 9 | 15 | 0 | 3.86 / 3.90 / 3.93 s |
 
 Stages 4-7 ran on parallel branches, so each row counts its own stage's passes on top of the branch's base, not on
 top of the other stages. Stages 4-6 started from stage 2's result (162): static 162 + 16 = 178, streaming 162 + 18 =
@@ -246,6 +247,7 @@ What goes unverified for this adapter because of the reds: the six remaining ord
 | SE-middleware-02 | GAP | middleware | `override: true` has no scenario (C11) |
 | SE-middleware-03 | GAP, DOC | middleware | `ctx.res` before `next()` is unstated and unexercised |
 | SE-middleware-04 | GAP (hypothesis) | middleware | nothing counts that every middleware resumes after `next()` on every exit path (M35) |
+| SE-middleware-05 | GAP | middleware | a middleware's unreturned `ctx.redirect()` answered 500 through a green ledger |
 | SE-errors-01 | MESSAGE | errors | an exception inside the adapter's error glue shows only as a wrong status |
 | SE-errors-02 | GAP | errors | no error handler answers 200, so B24 goes unnoticed (C8, M05) |
 | SE-errors-03 | GAP | errors | the default 404's content type is never asserted (M01) |
@@ -294,7 +296,7 @@ What goes unverified for this adapter because of the reds: the six remaining ord
 | SE-builtins-03 | GAP | builtins | what counts as a preflight, and the CORS defaults, are unpinned |
 
 `SE-resolution` is the explicit "no findings" line of `resolution.md`, not a finding; `smoke.md` refers to
-`SE-errors-01`. 65 entries; by first type GAP 32, DOC 14, ELYSIA-LIMIT 8, OVERSPEC 5, WRONG-REASON 2, MESSAGE 2,
+`SE-errors-01`. 66 entries; by first type GAP 33, DOC 14, ELYSIA-LIMIT 8, OVERSPEC 5, WRONG-REASON 2, MESSAGE 2,
 note 2. The index lists exactly the ids defined in the area files and `setup.md`.
 
 The `capabilities-off.md` and `elysia-first.md` files hold no findings of their own; they map the skipped ids and the

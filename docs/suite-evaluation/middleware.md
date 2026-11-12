@@ -91,3 +91,18 @@ validates it yet (WP-06).
   thrown handler, an unmatched path, a contract failure, malformed JSON, an inner short-circuit - asserting both counts
   are equal.
 - Status: hypothesis (no leaking path was found to prove the scenario's value).
+
+### SE-middleware-05 (GAP)
+
+- Observation: a middleware that calls `ctx.redirect()` without returning it (the contract types `redirect()` as
+  `void`) answered 500 with no `Location` header: the bridge treated it as "neither called `next()` nor answered".
+  Fixed in `23797dd` after the last checkpoint; the conformance outcome was 232 pass / 9 fail / 15 skip both with the
+  bug (`009e1fd`, `lib/` unchanged up to `252b7f7`) and without it (`197e979`), so no scenario noticed.
+- Evidence: `test/unit/pipeline/bridge.test.ts` ("answers with the redirect a global or route middleware makes
+  without returning it"); history table in `docs/suite-evaluation.md` section 2.
+- Why it matters to a third-party author: an auth guard that redirects to a login page is the most common
+  short-circuiting middleware, and the handler-side scenarios accept an unreturned redirect, so an author has no
+  reason to expect the middleware side to differ; an adapter that answers 500 there passes every scenario.
+- Proposed change: `P1.middleware.024`, a global and a route middleware that call `ctx.redirect('/login')` without
+  returning it; assert 302, `Location: /login`, and that the handler did not run.
+- Status: confirmed (no scenario exists; the adapter shipped the bug through a green ledger).
