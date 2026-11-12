@@ -16,12 +16,12 @@ calls, `red` when only E3 would reach it), the Elysia mechanism, the glue, why E
 | context | one wrapper and one value map per request | E2 | the Elysia context, the same object in every hook (B21) | per-request state under a registered symbol | - | - |
 | context | the glue sees every property | E1 | static analysis gives everything to a function that passes the context on (B21) | none | a dynamic reader gets nothing (`input.test.ts`) | - |
 | context | headers, body, params, query | E1 / E2 | `context.headers` / `body` / `params` / `query` | snapshot before validation; headers from `request.headers` on the not-found context | the not-found context has no `headers` (B23, `input.test.ts`) | - |
-| context | repeated query keys | red | `context.query` keeps the last value (B31) | - | `input.test.ts` | `URLSearchParams` on the URL |
+| context | repeated query keys | E2 | `parseQueryFromURL` from `elysia/parse-query`, the parser behind `context.query` | the getters parse the URL once per request with every key as an array hint, as the legacy validator does per request | `context.query` keeps the last value (B31, `input.test.ts`) | - |
 | context | whitespace-only JSON body | red | `ParseError` (B34) | - | `input.test.ts` | answer `{}` from the adapter's parse hook for `application/json`, taking over a parse step Elysia already owns |
 | context | raw body reads | E2 | Elysia's parser consumes the body | a `parse` hook keeps `request.clone()` | - | - |
 | context | cookies | E2 | the cookie jar, `signCookie` / `unsignCookie` (B33) | JSON-parsed values back to strings; delete through `set`; a `BufferSource` secret must be valid UTF-8 | `input.test.ts` | - |
 | context | cookies on an unmatched request | E2 | `parseCookie(set, cookieHeader)` from `elysia/cookies`, serialised by Elysia into the 404 | the jar is built once per request when the not-found context has none | the not-found context has no jar (B23, `input.test.ts`) | - |
-| context | `res` before `next()` | E2 | `set.headers` | a placeholder `Response`, its headers staged when the onion unwinds | - | - |
+| context | `res` before `next()` | E2 | `set.headers` | a placeholder `Response`, its headers staged when the onion unwinds (`Set-Cookie` as an array, `Vary` merged) | - | - |
 | context | a JSON-looking cookie's original text | red (no scenario) | the jar JSON-parses it and keeps no text (B33) | - | `input.test.ts` | parse the `Cookie` header outside the jar |
 | context | redirect, staged headers, request IP, route pattern | E1 | `context.redirect`, `set.headers`, `server.requestIP`, `context.route` | none | - | - |
 | middleware | the onion | E2 | `derive` per middleware, `onAfterHandle`, `status(code, response)`, `onAfterResponse` (B21, B22, B41) | the bridge of plan Appendix E | Elysia has no `next()` (`lifecycle-bridge.test.ts`) | - |

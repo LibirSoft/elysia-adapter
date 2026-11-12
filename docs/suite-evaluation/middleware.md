@@ -19,7 +19,7 @@ hooks, and Elysia validates after `derive` (B21).
 | --- | --- | --- | --- | --- | --- |
 | the middleware onion (`next()`) | E2 | one `derive` hook per middleware: global ones `as: 'global'` on the root, controller and route ones on the route's own plugin instance (B21, B41) | the bridge of plan Appendix E: a middleware that called `next()` leaves a frame; `onAfterHandle` unwinds the frames innermost first with the handler's `Response` | Elysia has no `next()` | - |
 | `false` / `Response` short-circuit | E2 | `status(code, response)` returned from `derive` (B22) | `false` becomes the adapter's 403; outer frames are unwound first so they see the answer after `next()` | `test/unit/elysia/lifecycle-bridge.test.ts` (B22) | - |
-| code after `next()` changes the response | E2 | `onAfterHandle` returning a value replaces the response (B21) | `context.res` is the handler's `Response`; a returned `Response` replaces it; a handler that returned no `Response` is shown as an empty placeholder whose headers are moved to `set.headers`; before `next()` `context.res` is another empty placeholder whose headers are moved to `set.headers` when the onion unwinds | `lifecycle-bridge.test.ts` | - |
+| code after `next()` changes the response | E2 | `onAfterHandle` returning a value replaces the response (B21) | `context.res` is the handler's `Response`; a returned `Response` replaces it; a handler that returned no `Response` is shown as an empty placeholder whose headers are moved to `set.headers`; before `next()` `context.res` is another empty placeholder whose headers are moved to `set.headers` when the onion unwinds; `Set-Cookie` is staged as an array from `getSetCookie()` and `Vary` tokens are merged (SE-middleware-06) | `lifecycle-bridge.test.ts` | - |
 | global include / exclude patterns | E2 | `context.path` in the root `derive` | `shouldApplyMiddleware` from `@asenajs/asena/utils` per request | - | - |
 | global middlewares on unmatched paths | E2 | Elysia's `onError` with `NOT_FOUND` (B23) | the error glue drives the same entry hooks before the 404, then unwinds | no `derive` runs for an unmatched request (B23) | - |
 | every middleware on a malformed JSON body | E2 | Elysia's `onError` with `PARSE` (B34) | the error glue drives the global middlewares, then the controller and route middlewares kept on the route's table entry, before the 400, then unwinds | the parse precedes every `derive` hook (B34) | - |
@@ -105,4 +105,21 @@ validates it yet (WP-06).
   reason to expect the middleware side to differ; an adapter that answers 500 there passes every scenario.
 - Proposed change: `P1.middleware.024`, a global and a route middleware that call `ctx.redirect('/login')` without
   returning it; assert 302, `Location: /login`, and that the handler did not run.
+- Status: confirmed (no scenario exists; the adapter shipped the bug through a green ledger).
+
+### SE-middleware-06 (GAP)
+
+- Observation: headers a middleware sets on `ctx.res` were moved to `set.headers` with `Headers.forEach` into a
+  plain record, so of several `Set-Cookie` values only the last reached the answer, before `next()` (the placeholder)
+  and after it (a handler that returned no `Response`, or a stream), and a placeholder's `Vary` replaced the one
+  `appendResponseHeader` had staged. Fixed in final review round 3: `set-cookie` is staged as an array from
+  `getSetCookie()`, `Vary` tokens are merged. With the old staging restored as a probe, the conformance run is
+  234 pass / 7 fail / 15 skip, the same as with the fix, so no scenario notices.
+- Evidence: `test/unit/pipeline/bridge.test.ts` ("keeps every Set-Cookie a middleware appends on res, before or
+  after next()", "merges res headers into the staged ones instead of replacing them").
+- Why it matters to a third-party author: a session middleware that sets a session cookie and a CSRF cookie loses
+  one of them silently, and an adapter that collapses `Set-Cookie` passes every scenario.
+- Proposed change: a middleware scenario that appends two `Set-Cookie` values to `ctx.res` before `next()` and two
+  after it, on a handler returning `ctx.send()` and on one returning a plain value; assert all four with
+  `getSetCookie()`.
 - Status: confirmed (no scenario exists; the adapter shipped the bug through a green ledger).
