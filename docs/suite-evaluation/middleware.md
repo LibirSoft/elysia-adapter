@@ -1,0 +1,56 @@
+# Area: `middleware`
+
+Owner: stage 2 (WP-04; `.014` needs the context contract of WP-06).
+
+## Scoreboard
+
+| Registered | Pass | Skip | Red | Pending |
+| --- | --- | --- | --- | --- |
+| 12 | 10 | 1 | 0 | 1 |
+
+`P1.middleware.010` is skipped with `[cap:optional.zodValidator]`.
+
+## Elysia-first log
+
+| Behaviour | Level | Elysia mechanism | Glue | Why E1 failed (test) | E3 would do |
+| --- | --- | --- | --- | --- | --- |
+| the middleware onion (`next()`) | E2 | one `derive` hook per middleware: global ones `as: 'global'` on the root, controller and route ones on the route's own plugin instance (B21, B41) | the bridge of plan Appendix E: a middleware that called `next()` leaves a frame; `onAfterHandle` unwinds the frames innermost first with the handler's `Response` | Elysia has no `next()` | - |
+| `false` / `Response` short-circuit | E2 | `status(code, response)` returned from `derive` (B22) | `false` becomes the adapter's 403; outer frames are unwound first so they see the answer after `next()` | `test/unit/elysia/lifecycle-bridge.test.ts` (B22) | - |
+| code after `next()` changes the response | E2 | `onAfterHandle` returning a value replaces the response (B21) | `context.res` is the handler's `Response`; a returned `Response` replaces it; a handler that returned no `Response` is shown as an empty placeholder whose headers are moved to `set.headers` | `lifecycle-bridge.test.ts` | - |
+| global include / exclude patterns | E2 | `context.path` in the root `derive` | `shouldApplyMiddleware` from `@asenajs/asena/utils` per request | - | - |
+| global middlewares on unmatched paths | E2 | Elysia's `onError` with `NOT_FOUND` (B23) | the error glue drives the same entry hooks before the 404, then unwinds | no `derive` runs for an unmatched request (B23) | - |
+| `next()` inside `AsyncLocalStorage.run` | E2 | - | `AsyncLocalStorage.snapshot()` taken in `next()`, the handler and inner middlewares run inside it | Elysia calls the handler outside the middleware's `run` (B40, `lifecycle-bridge.test.ts`) | - |
+| a frame never outlives its request | E2 | `onAfterResponse` (B22, B23) | releases every frame still waiting | - | - |
+| `override: true` | E2 | - | the middleware receives Elysia's own context instead of the wrapper (the meaning the hono adapter gives it, L5) | - | - |
+
+## First-failure log
+
+No scenario failed after the bridge was in: `.001`-`.003`, `.011`, `.012`, `.020`-`.022` and `.030` passed on the
+first run. `.014` fails on `Expected: 400` / `Received: 200` (L1): the route has a context contract and nothing
+validates it yet (WP-06).
+
+`override: true` has no scenario (seed C11); its meaning was taken from
+`hono-adapter/lib/utils/middlewareParser.ts` (L5) and is pinned by `test/unit/pipeline/bridge.test.ts`.
+
+## Findings
+
+### SE-middleware-01 (GAP)
+
+- Observation: no scenario checks what a middleware that neither calls `next()` nor returns `false` or a `Response`
+  gets. This adapter answers through the error path (500, logged); a bridge that simply continued would also pass
+  every scenario.
+- Evidence: `test/unit/pipeline/bridge.test.ts` ("answers through the error path when a middleware neither calls
+  next() nor answers").
+- Why it matters: on an onion that is not native (Elysia, any lifecycle-hook framework) this is the exit path most
+  likely to hang or to run the handler anyway.
+- Proposed change: `P1.middleware.023`, a middleware that returns `undefined` without `next()`; assert that the
+  handler did not run and that the request is answered within a timeout.
+- Status: confirmed (no scenario exists).
+
+### SE-middleware-02 (GAP)
+
+- Observation: `BaseMiddleware.override` (an `@Override` middleware) is not exercised (seed C11).
+- Evidence: `test/unit/pipeline/bridge.test.ts` ("hands an override middleware Elysia's own context").
+- Proposed change: a scenario that registers an `@Override` middleware and checks that it receives something other
+  than the `AsenaContext` wrapper, or a README line saying the meaning is adapter-defined.
+- Status: confirmed.

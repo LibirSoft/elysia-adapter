@@ -14,7 +14,16 @@ import type { Server } from 'bun';
 import { Elysia } from 'elysia';
 import type { Context } from './defaults/Context';
 import { ElysiaWebsocketAdapter } from './ElysiaWebsocketAdapter';
-import { createErrorGlue, createHandlerGlue, createRequestEntry, retainBody, RouteTable } from './pipeline';
+import {
+  createEntryHook,
+  createErrorGlue,
+  createHandlerGlue,
+  createRequestEntry,
+  createUnwindHook,
+  drain,
+  retainBody,
+  RouteTable,
+} from './pipeline';
 import type { ElysiaAdapterOptions } from './types/ElysiaAdapterOptions';
 import type { ValidationSchema } from './types/ValidationSchema';
 import { notImplemented } from './utils/notImplemented';
@@ -151,16 +160,9 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
   private warnUnapplied(): void {
     const unapplied: string[] = [];
 
-    if (this.globalMiddlewares.length > 0) {
-      const count = this.globalMiddlewares.length;
-
-      unapplied.push(`${count} global middleware${count === 1 ? '' : 's'} (WP-04)`);
-    }
-
     for (const route of this.routes) {
       const label = `${route.method.toUpperCase()} ${route.path}`;
 
-      if (route.middlewares?.length) unapplied.push(`middlewares on ${label} (WP-04)`);
       if (route.validator) unapplied.push(`validator on ${label} (WP-06)`);
       if (route.contextContract) unapplied.push(`context contract on ${label} (WP-06)`);
       if (route.staticServe) unapplied.push(`static serve on ${label} (WP-09)`);
@@ -184,8 +186,9 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
     const app = new Elysia({ handler: { standardHostname: false } });
 
     const routes = new RouteTable();
+    const globals = [...this.globalMiddlewares];
 
-    app.onError(createErrorGlue(this.logger));
+    app.onError(createErrorGlue({ logger: this.logger, routes, globals }));
 
     for (const { path, bundle } of this.htmlRoutes) {
       app.get(path, bundle as never);
@@ -194,11 +197,24 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
     app.onParse({ as: 'global' }, retainBody);
     app.derive({ as: 'global' }, createRequestEntry(routes));
 
+    for (const { middleware, config } of globals) {
+      app.derive({ as: 'global' }, createEntryHook(middleware, routes, config ?? {}));
+    }
+
+    app.onAfterHandle({ as: 'global' }, createUnwindHook());
+    app.onAfterResponse({ as: 'global' }, drain);
+
     for (const route of this.routes) {
       const method = route.method.toUpperCase();
+      const path = route.path.startsWith('/') ? route.path : `/${route.path}`;
+      const plugin = new Elysia();
 
-      routes.add(method, route.path, { contextClass: route.contextClass });
-      app.route(method, route.path, createHandlerGlue(route.handler, routes));
+      for (const middleware of route.middlewares ?? []) {
+        plugin.derive(createEntryHook(middleware, routes));
+      }
+
+      routes.add(method, path, { contextClass: route.contextClass });
+      app.use(plugin.route(method, path, createHandlerGlue(route.handler, routes)));
     }
 
     const { hostname, port, ...serveOptions } = resolved?.serveOptions ?? {};

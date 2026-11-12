@@ -5,6 +5,7 @@
     "P1.context.003",
     "P1.context.004",
     "P1.context.005",
+    "P1.context.007",
     "P1.context.010",
     "P1.context.013",
     "P1.context.020",
@@ -14,6 +15,8 @@
     "P1.context.032",
     "P1.context.033",
     "P1.context.034",
+    "P1.context.040",
+    "P1.context.041",
     "P1.context.050",
     "P1.context.051",
     "P1.context.052",
@@ -53,9 +56,6 @@
   },
   "pending": {
     "P1.context.006": "WP-05",
-    "P1.context.007": "WP-04",
-    "P1.context.040": "WP-04",
-    "P1.context.041": "WP-04",
-    "P1.context.045": "WP-04"
+    "P1.context.045": "WP-05"
   }
 }

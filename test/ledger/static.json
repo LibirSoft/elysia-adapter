@@ -1,5 +1,5 @@
 {
-  "pass": ["P1.static.020"],
+  "pass": ["P1.static.020", "P1.static.023"],
   "skip": {},
   "red": {},
   "pending": {
@@ -21,7 +21,6 @@
     "P1.static.017": "WP-09",
     "P1.static.021": "WP-07",
     "P1.static.022": "WP-07",
-    "P1.static.023": "WP-07",
     "P1.static.024": "WP-07"
   }
 }

@@ -1,3 +1,4 @@
+export * from './bridge';
 export * from './errorGlue';
 export * from './handlerGlue';
 export * from './request';

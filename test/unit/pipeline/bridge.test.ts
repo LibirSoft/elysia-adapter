@@ -1,0 +1,339 @@
+import { afterEach, describe, expect, it } from 'bun:test';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { AsenaContext } from '@asenajs/asena/adapter';
+import { middleware, recordingLogger, route, startAdapter, stopAdapters } from '../support/adapter';
+
+afterEach(stopAdapters);
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+interface Tracker {
+  waiting: Set<string>;
+  order: string[];
+  track(name: string): ReturnType<typeof middleware>;
+}
+
+function tracker(): Tracker {
+  const waiting = new Set<string>();
+  const order: string[] = [];
+
+  return {
+    waiting,
+    order,
+    track: (name) =>
+      middleware(async (_ctx: AsenaContext<any, any>, next) => {
+        order.push(`${name}:in`);
+        waiting.add(name);
+        await next();
+        waiting.delete(name);
+        order.push(`${name}:out`);
+      }),
+  };
+}
+
+describe('the middleware bridge', () => {
+  it('runs global -> controller -> route -> handler and unwinds in reverse', async () => {
+    const t = tracker();
+    const app = await startAdapter((adapter) => {
+      adapter.use(t.track('global'));
+      adapter.registerRoute(
+        route(
+          'GET',
+          '/order',
+          (ctx) => {
+            t.order.push('handler');
+
+            return ctx.send({ ok: true });
+          },
+          { middlewares: [t.track('controller'), t.track('route')] },
+        ),
+      );
+    });
+
+    expect((await app.fetch('/order')).status).toBe(200);
+    expect(t.order).toEqual([
+      'global:in',
+      'controller:in',
+      'route:in',
+      'handler',
+      'route:out',
+      'controller:out',
+      'global:out',
+    ]);
+  });
+
+  it('leaves no middleware waiting on next() on any exit path', async () => {
+    const t = tracker();
+    const app = await startAdapter((adapter) => {
+      adapter.use(t.track('global'));
+      adapter.registerRoute(route('GET', '/ok', (ctx) => ctx.send('ok'), { middlewares: [t.track('route')] }));
+      adapter.registerRoute(
+        route('GET', '/false', (ctx) => ctx.send('never'), {
+          middlewares: [t.track('route'), middleware(() => false)],
+        }),
+      );
+      adapter.registerRoute(
+        route('GET', '/response', (ctx) => ctx.send('never'), {
+          middlewares: [t.track('route'), middleware(() => new Response('short', { status: 299 }))],
+        }),
+      );
+      adapter.registerRoute(
+        route('GET', '/throw-before', (ctx) => ctx.send('never'), {
+          middlewares: [
+            t.track('route'),
+            middleware(() => {
+              throw new Error('before');
+            }),
+          ],
+        }),
+      );
+      adapter.registerRoute(
+        route('GET', '/throw-after', (ctx) => ctx.send('ok'), {
+          middlewares: [
+            t.track('route'),
+            middleware(async (_ctx, next) => {
+              await next();
+              throw new Error('after');
+            }),
+          ],
+        }),
+      );
+      adapter.registerRoute(
+        route(
+          'GET',
+          '/handler-throws',
+          () => {
+            throw new Error('handler');
+          },
+          { middlewares: [t.track('route')] },
+        ),
+      );
+    });
+    const statuses: Record<string, number> = {};
+
+    for (const path of ['/ok', '/false', '/response', '/throw-before', '/throw-after', '/handler-throws', '/nowhere']) {
+      statuses[path] = (await app.fetch(path)).status;
+      await settle();
+
+      expect({ path, waiting: [...t.waiting] }).toEqual({ path, waiting: [] });
+    }
+
+    expect(statuses).toEqual({
+      '/ok': 200,
+      '/false': 403,
+      '/response': 299,
+      '/throw-before': 500,
+      '/throw-after': 500,
+      '/handler-throws': 500,
+      '/nowhere': 404,
+    });
+  });
+
+  it('lets an outer middleware see the error answer after next() when the handler throws', async () => {
+    let seen: number | undefined;
+    const app = await startAdapter((adapter) => {
+      adapter.use(
+        middleware(async (ctx: AsenaContext<any, any>, next) => {
+          await next();
+          seen = ctx.res.status;
+        }),
+      );
+      adapter.registerRoute(
+        route('GET', '/boom', () => {
+          throw new Error('boom');
+        }),
+      );
+    });
+
+    expect((await app.fetch('/boom')).status).toBe(500);
+    expect(seen).toBe(500);
+  });
+
+  it('runs the downstream chain once when next() is called twice', async () => {
+    let handlerRuns = 0;
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(
+        route(
+          'GET',
+          '/twice',
+          (ctx) => {
+            handlerRuns++;
+
+            return ctx.send('ok');
+          },
+          {
+            middlewares: [
+              middleware(async (_ctx, next) => {
+                await next();
+                await next();
+              }),
+            ],
+          },
+        ),
+      );
+    });
+
+    expect((await app.fetch('/twice')).status).toBe(200);
+    expect(handlerRuns).toBe(1);
+  });
+
+  it('answers through the error path when a middleware neither calls next() nor answers', async () => {
+    const { logger, entries } = recordingLogger();
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(
+        route('GET', '/silent', (ctx) => ctx.send('never'), { middlewares: [middleware(() => undefined)] }),
+      );
+    }, logger);
+
+    expect((await app.fetch('/silent')).status).toBe(500);
+    expect(entries.some((entry) => Bun.inspect(entry.meta).includes('neither called next()'))).toBe(true);
+  });
+
+  it('answers with a Response a middleware returns after next(), and with the headers it sets on res', async () => {
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(
+        route('GET', '/replace', (ctx) => ctx.send('original'), {
+          middlewares: [
+            middleware(async (_ctx, next) => {
+              await next();
+
+              return new Response('replaced', { status: 201 });
+            }),
+          ],
+        }),
+      );
+      adapter.registerRoute(
+        route('GET', '/nothing', () => undefined, {
+          middlewares: [
+            middleware(async (ctx: AsenaContext<any, any>, next) => {
+              await next();
+              ctx.res.headers.set('x-seen', String(ctx.res.status));
+            }),
+          ],
+        }),
+      );
+    });
+    const replaced = await app.fetch('/replace');
+
+    expect([replaced.status, await replaced.text()]).toEqual([201, 'replaced']);
+
+    const nothing = await app.fetch('/nothing');
+
+    expect([nothing.status, nothing.headers.get('x-seen'), await nothing.text()]).toEqual([200, '200', '']);
+  });
+
+  it('runs the chain once for HEAD on a GET route, and for /items/ as for /items', async () => {
+    let runs = 0;
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(
+        route('GET', '/items', (ctx) => ctx.send('items'), {
+          middlewares: [
+            middleware(async (_ctx, next) => {
+              runs++;
+              await next();
+            }),
+          ],
+        }),
+      );
+    });
+
+    expect((await app.fetch('/items', { method: 'HEAD' })).status).toBe(200);
+    expect(runs).toBe(1);
+    expect(await (await app.fetch('/items/')).text()).toBe('items');
+    expect(runs).toBe(2);
+  });
+
+  it("hands an override middleware Elysia's own context", async () => {
+    let received: unknown;
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(
+        route('GET', '/raw', (ctx) => ctx.send('ok'), {
+          middlewares: [
+            middleware(async (ctx, next) => {
+              received = ctx;
+              await next();
+            }, true),
+          ],
+        }),
+      );
+    });
+
+    await app.fetch('/raw?x=1');
+
+    expect((received as { query: unknown }).query).toEqual({ x: '1' });
+    expect(typeof (received as { send?: unknown }).send).toBe('undefined');
+  });
+
+  it('carries an AsyncLocalStorage store entered around next() into the handler', async () => {
+    const storage = new AsyncLocalStorage<string>();
+    const app = await startAdapter((adapter) => {
+      adapter.use(
+        middleware(async (ctx: AsenaContext<any, any>, next) => {
+          await storage.run(ctx.headers['x-id'], next);
+        }),
+      );
+      adapter.registerRoute(route('GET', '/als', (ctx) => ctx.send({ store: storage.getStore() ?? null })));
+    });
+    const responses = await Promise.all(
+      Array.from({ length: 10 }, (_, i) => app.fetch('/als', { headers: { 'x-id': `r${i}` } })),
+    );
+
+    expect(await Promise.all(responses.map((response) => response.json()))).toEqual(
+      Array.from({ length: 10 }, (_, i) => ({ store: `r${i}` })),
+    );
+  });
+
+  it('keeps frames and values apart across 50 concurrent requests', async () => {
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(
+        route('GET', '/value', (ctx) => ctx.send({ value: ctx.getValue('id') }), {
+          middlewares: [
+            middleware(async (ctx: AsenaContext<any, any>, next) => {
+              const id = await ctx.getQuery('id');
+
+              ctx.setValue('id', id);
+              await new Promise((resolve) => setTimeout(resolve, Number(id) % 5));
+              await next();
+              ctx.res.headers.set('x-id', String(id));
+            }),
+          ],
+        }),
+      );
+    });
+    const responses = await Promise.all(Array.from({ length: 50 }, (_, i) => app.fetch(`/value?id=${i}`)));
+    const bodies = await Promise.all(responses.map((response) => response.json()));
+
+    expect(bodies).toEqual(Array.from({ length: 50 }, (_, i) => ({ value: String(i) })));
+    expect(responses.map((response) => response.headers.get('x-id'))).toEqual(
+      Array.from({ length: 50 }, (_, i) => String(i)),
+    );
+  });
+
+  it('applies include / exclude patterns of a global middleware to matched and unmatched paths', async () => {
+    const stamped: string[] = [];
+    const app = await startAdapter((adapter) => {
+      adapter.use(
+        middleware(async (ctx: AsenaContext<any, any>, next) => {
+          stamped.push(new URL(ctx.req.url).pathname);
+          await next();
+        }),
+        { include: ['/api/*'], exclude: ['/api/health'] },
+      );
+      adapter.registerRoute(route('GET', '/api/data', (ctx) => ctx.send('data')));
+      adapter.registerRoute(route('GET', '/api/health', (ctx) => ctx.send('health')));
+      adapter.registerRoute(route('GET', '/other', (ctx) => ctx.send('other')));
+    });
+
+    for (const path of ['/api/data', '/api/health', '/other', '/api/missing', '/missing']) await app.fetch(path);
+
+    expect(stamped).toEqual(['/api/data', '/api/missing']);
+  });
+
+  it('serves a route path handed over without a leading slash', async () => {
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(route('GET', 'plain/y', (ctx) => ctx.send('plain')));
+    });
+
+    expect(await (await app.fetch('/plain/y')).text()).toBe('plain');
+  });
+});

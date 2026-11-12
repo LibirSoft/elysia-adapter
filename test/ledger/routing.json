@@ -20,7 +20,9 @@
     "P1.routing.052",
     "P1.routing.053",
     "P1.routing.060",
-    "P1.routing.061"
+    "P1.routing.061",
+    "P1.routing.070",
+    "P1.routing.071"
   ],
   "skip": {},
   "red": {
@@ -35,8 +37,6 @@
   },
   "pending": {
     "P1.routing.050": "WP-05",
-    "P1.routing.051": "WP-05",
-    "P1.routing.070": "WP-04",
-    "P1.routing.071": "WP-04"
+    "P1.routing.051": "WP-05"
   }
 }

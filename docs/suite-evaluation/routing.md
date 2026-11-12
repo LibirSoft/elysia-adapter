@@ -6,7 +6,10 @@ Owner: stage 2 (WP-03 `.012`, WP-04 `.070`-`.071`, WP-05 `.050`-`.051`).
 
 | Registered | Pass | Skip | Red | Pending |
 | --- | --- | --- | --- | --- |
-| 26 | 21 | 0 | 1 | 4 |
+| 26 | 23 | 0 | 1 | 2 |
+
+`.070` / `.071` (route pattern after `next()`, none on an unmatched request) passed once the bridge was in: the
+wrapper's `routePattern` reads `context.route`, which Elysia leaves unset on the not-found context (B23).
 
 ## Elysia-first log
 

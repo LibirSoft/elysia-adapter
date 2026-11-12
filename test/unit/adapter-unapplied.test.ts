@@ -58,8 +58,7 @@ describe('ElysiaAdapter parts the skeleton does not apply yet', () => {
 
     const [warning] = warnings;
 
-    expect(warning).toContain('1 global middleware (WP-04)');
-    expect(warning).toContain('middlewares on GET /guarded (WP-04)');
+    expect(warning).not.toContain('middleware');
     expect(warning).toContain('validator on POST /checked (WP-06)');
     expect(warning).toContain('context contract on GET /contract (WP-06)');
     expect(warning).toContain('onError handler (WP-05)');
