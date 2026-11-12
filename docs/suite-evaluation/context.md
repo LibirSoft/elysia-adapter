@@ -20,8 +20,8 @@ Red: `P1.context.008` (OVERSPEC), `P1.context.011` and `.012` (ELYSIA-LIMIT, one
 | `getBody` / `getParseBody` | E1 | `context.body` from Elysia's parser (B34) | `{}` when Elysia left it undefined | - | - |
 | `getArrayBuffer` / `getBlob` / `getFormData` | E2 | Elysia's parser consumes the request | a `parse`-stage hook keeps `request.clone()`; each read clones it again; `getBlob` builds the `Blob` with the request's content type | a served Bun `Request`'s `blob()` has an empty `type`, also on a clone (`test/unit/context/context.test.ts`) | - |
 | `getParam` | E1 | `context.params` (B27) | none | - | - |
-| `getQuery` / `getQueryAll` / `getAllQueries` | E1 / red | `context.query` | shape only | a repeated key keeps the last value (B31, `input.test.ts`) | parse the query string with `URLSearchParams` |
-| `getCookie` / `setCookie` / `deleteCookie` | E2 | the cookie jar `context.cookie[name]` (B33), `signCookie` / `unsignCookie` from `elysia/utils` | a value the jar JSON-parsed is turned back into a string; `deleteCookie` sets `value ''`, `maxAge 0`, `expires` epoch through the jar (`remove()` of a cookie the request did not carry writes nothing) | `input.test.ts` (B33) | - |
+| `getQuery` / `getQueryAll` / `getAllQueries` | E1 / red | `context.query` | shape only | a repeated key keeps the last value (B31, `input.test.ts`); on a route with a query contract Elysia's Standard Schema parser splits commas and JSON-parses values instead (SE-validation-05) | parse the query string with `URLSearchParams` |
+| `getCookie` / `setCookie` / `deleteCookie` | E2 / red | the cookie jar `context.cookie[name]` (B33), `signCookie` / `unsignCookie` from `elysia/utils` | a value the jar JSON-parsed is re-serialised with `JSON.stringify`, so non-canonical JSON text is not returned as sent (SE-context-03); `deleteCookie` sets `value ''`, `maxAge 0`, `expires` epoch through the jar (`remove()` of a cookie the request did not carry writes nothing) | `input.test.ts` (B33) | - |
 | `getValue` / `setValue` | E2 | the Elysia context | a `Map` in the per-request state | Elysia's `store` is app-wide | - |
 | `setWebSocketValue` / `getWebSocketValue` | E1 | `context.values`, copied into `ws.data` by Elysia's upgrade (B39) | none | - | - |
 | `send` / `html` | E2 | the handler's `Response` is merged with `set` (B25) | a web `Response` with an explicit content type, because a rebuilt `Response` loses the type Bun would infer | `context.test.ts`, B25 | - |
@@ -62,5 +62,19 @@ failure above was identified from the printed diff alone.
 - Evidence: `test/unit/elysia/input.test.ts` ("[B31] ..."), `test/unit/context/context.test.ts` ("keeps only the
   last value of a repeated query key").
 - Why it matters: the contract documents `["red", "blue"]` explicitly; an Elysia adapter is red here by design.
+- Scope: routes without a `query` contract. On a route with one, Elysia's Standard Schema query parser collects
+  repeated keys but also splits commas and JSON-parses values (SE-validation-05).
 - Proposed change: none for the suite; the two scenarios name the behaviour precisely.
+- Status: confirmed.
+
+### SE-context-03 (ELYSIA-LIMIT)
+
+- Observation: Elysia's cookie jar JSON-parses a value that looks like JSON (B33) and keeps no original text, so
+  `getCookie` can only re-serialise it: `{"x": 1}` reads as `{"x":1}`, `{"x":1.50}` as `{"x":1.5}`, `[1, 2]` as
+  `[1,2]`, and `{"n":12345678901234567890}` loses digits. `getCookie` is typed to return the cookie's string; the
+  original text is only reachable by parsing the `Cookie` header outside the jar (E3). Compact JSON round-trips, which
+  is the only JSON-looking cookie the suite sends.
+- Evidence: `test/unit/elysia/input.test.ts` ("[B33] the cookie jar JSON-parses ..."),
+  `test/unit/context/context.test.ts` ("reads a JSON-looking cookie as the re-serialised value ...").
+- Proposed change: a context scenario with a non-canonical JSON cookie (`{"x": 1}`) expecting the text as sent.
 - Status: confirmed.

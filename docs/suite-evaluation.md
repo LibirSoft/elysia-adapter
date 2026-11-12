@@ -158,7 +158,8 @@ Observations from the stage 1 and 2 runs, to be completed:
 | SE-setup-01 | DOC | setup | the README's install line cannot work: the package is not on npm |
 | SE-setup-02 | DOC | setup | the flags table says "core 0.12" while the peer range is `^0.13.0` |
 | SE-context-01 | OVERSPEC | context | `.008` requires `{}` for a whitespace-only JSON body; no contract line states it |
-| SE-context-02 | ELYSIA-LIMIT | context | repeated query keys keep only the last value |
+| SE-context-02 | ELYSIA-LIMIT | context | repeated query keys keep only the last value (routes without a query contract) |
+| SE-context-03 | ELYSIA-LIMIT | context | a JSON-looking cookie is re-serialised, not returned as sent |
 | SE-routing-01 | ELYSIA-LIMIT | routing | `%2F` stays encoded in a path parameter; `%2541` is unprobed |
 | SE-middleware-01 | GAP | middleware | a middleware that neither calls `next()` nor answers has no scenario |
 | SE-middleware-02 | GAP | middleware | `override: true` has no scenario (C11) |
@@ -170,6 +171,8 @@ Observations from the stage 1 and 2 runs, to be completed:
 | SE-validation-02 | GAP | validation | no scenario sends several issues, a numeric index or a dotted key |
 | SE-validation-03 | GAP | validation | no scenario checks that `getBody()` / `getParseBody()` return the validated output |
 | SE-validation-04 | GAP | validation | the contract 415 rule is untested for an untyped or unparsed media type |
+| SE-validation-05 | ELYSIA-LIMIT | validation | a query contract switches Elysia's query parser: commas split, JSON-looking values parsed |
+| SE-validation-06 | ELYSIA-LIMIT, GAP | validation | a body contract on GET / HEAD is never validated by Elysia; the adapter refuses the request |
 | SE-static-01 | OVERSPEC | static | a `@Page`'s trailing-slash spelling is required but not documented |
 | SE-static-02 | OVERSPEC | static | `.024` matches the first-party error text (C6) |
 | SE-lifecycle-01 | GAP | lifecycle | a second app on a taken port is untested (B19) |

@@ -97,7 +97,7 @@ describe('ElysiaContextWrapper on a listening adapter', () => {
     });
   });
 
-  it('reads a cookie whose value looks like JSON as a string, and round-trips a signed cookie', async () => {
+  it('reads a JSON-looking cookie as the re-serialised value the jar parsed, not its original text (B33); round-trips a signed cookie', async () => {
     const app = await startAdapter((adapter) => {
       adapter.registerRoute(route('GET', '/c', async (ctx) => json({ value: await ctx.getCookie('data') })));
       adapter.registerRoute(
@@ -113,9 +113,14 @@ describe('ElysiaContextWrapper on a listening adapter', () => {
     });
     const cookie = (value: string) => ({ headers: { cookie: value } });
 
-    expect(await (await app.fetch('/c', cookie(`data=${encodeURIComponent('{"x":1}')}`))).json()).toEqual({
-      value: '{"x":1}',
-    });
+    const read = async (raw: string) =>
+      ((await (await app.fetch('/c', cookie(`data=${encodeURIComponent(raw)}`))).json()) as { value: string }).value;
+
+    expect(await read('{"x":1}')).toBe('{"x":1}');
+    expect(await read('{"x": 1}')).toBe('{"x":1}');
+    expect(await read('{"x":1.50}')).toBe('{"x":1.5}');
+    expect(await read('[1, 2]')).toBe('[1,2]');
+    expect(await read('{"n":12345678901234567890}')).toBe('{"n":12345678901234567000}');
 
     const setCookie = (await app.fetch('/sign')).headers.get('set-cookie') ?? '';
     const signed = setCookie.split(';')[0].slice('s='.length);

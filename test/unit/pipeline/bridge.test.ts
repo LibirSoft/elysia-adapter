@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { AsenaContext } from '@asenajs/asena/adapter';
+import { ASENA_CONTEXT_CONTRACT, type AsenaContext } from '@asenajs/asena/adapter';
+import { defineContext } from '../../../lib/defineContext';
 import { middleware, recordingLogger, route, startAdapter, stopAdapters } from '../support/adapter';
 
 afterEach(stopAdapters);
@@ -108,15 +109,55 @@ describe('the middleware bridge', () => {
           { middlewares: [t.track('route')] },
         ),
       );
+
+      const Contract = defineContext({
+        body: {
+          '~standard': { version: 1, vendor: 'unit', validate: () => ({ issues: [{ message: 'invalid' }] }) },
+        },
+      } as never);
+
+      for (const path of ['/invalid', '/malformed']) {
+        adapter.registerRoute(
+          route('POST', path, (ctx) => ctx.send('never'), {
+            middlewares: [t.track('route')],
+            contextClass: Contract as never,
+            contextContract: Contract[ASENA_CONTEXT_CONTRACT],
+          }),
+        );
+      }
     });
     const statuses: Record<string, number> = {};
+    const json = (body: string): RequestInit => ({
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+    });
+    const requests: [string, RequestInit?][] = [
+      ['/ok'],
+      ['/false'],
+      ['/response'],
+      ['/throw-before'],
+      ['/throw-after'],
+      ['/handler-throws'],
+      ['/nowhere'],
+      ['/invalid', json('{}')],
+      ['/malformed', json('{"broken"')],
+    ];
 
-    for (const path of ['/ok', '/false', '/response', '/throw-before', '/throw-after', '/handler-throws', '/nowhere']) {
-      statuses[path] = (await app.fetch(path)).status;
+    const entered: Record<string, string[]> = {};
+
+    for (const [path, init] of requests) {
+      const before = t.order.length;
+
+      statuses[path] = (await app.fetch(path, init)).status;
       await settle();
+      entered[path] = t.order.slice(before).filter((step) => step.endsWith(':in'));
 
       expect({ path, waiting: [...t.waiting] }).toEqual({ path, waiting: [] });
     }
+
+    expect(entered['/invalid']).toEqual(['global:in', 'route:in']);
+    expect(entered['/malformed']).toEqual(['global:in']);
 
     expect(statuses).toEqual({
       '/ok': 200,
@@ -126,7 +167,10 @@ describe('the middleware bridge', () => {
       '/throw-after': 500,
       '/handler-throws': 500,
       '/nowhere': 404,
+      '/invalid': 400,
+      '/malformed': 400,
     });
+    expect(t.order.filter((step) => step === 'global:in').length).toBe(requests.length);
   });
 
   it('lets an outer middleware see the error answer after next() when the handler throws', async () => {

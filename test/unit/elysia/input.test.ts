@@ -73,6 +73,12 @@ describe('Elysia 1.4.32 request input', () => {
     });
 
     expect(await read.json()).toEqual({ type: 'object', value: { x: 1 } });
+
+    const big = await fetch(urlOf(app, '/read'), {
+      headers: { cookie: `data=${encodeURIComponent('{"n":12345678901234567890}')}` },
+    });
+
+    expect(((await big.json()) as { value: { n: number } }).value.n).toBe(12345678901234567000);
     expect((await fetch(urlOf(app, '/remove'))).headers.get('set-cookie')).toBeNull();
   });
 

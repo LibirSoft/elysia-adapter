@@ -285,7 +285,7 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
 
     for (const hook of deps.entryHooks(route.middlewares ?? [])) plugin.derive(hook as never);
 
-    if (contract) plugin.derive(createBodyRules(contract));
+    if (contract) plugin.derive(createBodyRules(contract, method));
     if (legacy?.perRequest) plugin.derive(legacy.perRequest as never);
 
     if (legacy) {

@@ -97,6 +97,54 @@ describe('Elysia 1.4.32 Standard Schema validation', () => {
     expect(validated).toBeUndefined();
   });
 
+  it('[B35] a Standard Schema query switches Elysia to a parser that splits commas, JSON-parses and collects repeats', async () => {
+    const seen: unknown[] = [];
+    const accept = {
+      '~standard': {
+        version: 1,
+        vendor: 'fact',
+        validate: (value: unknown) => {
+          seen.push(value);
+
+          return { value };
+        },
+      },
+    } as never;
+    const app = listen(
+      new Elysia().get('/plain', ({ query }) => query).get('/standard', ({ query }) => query, { query: accept }),
+    );
+    const read = async (path: string) => (await fetch(urlOf(app, path))).json();
+    const search = `?list=a,b&arr=${encodeURIComponent('[1]')}&obj=${encodeURIComponent('{"a":1}')}&r=x&r=y`;
+
+    expect(await read(`/plain${search}`)).toEqual({ list: 'a,b', arr: '[1]', obj: '{"a":1}', r: 'y' });
+    expect(await read(`/standard${search}`)).toEqual({ list: ['a', 'b'], arr: [1], obj: { a: 1 }, r: ['x', 'y'] });
+    expect(seen).toEqual([{ list: ['a', 'b'], arr: [1], obj: { a: 1 }, r: ['x', 'y'] }]);
+  });
+
+  it('[B35] a body schema on a GET or HEAD route is never validated', async () => {
+    let calls = 0;
+    const required = {
+      '~standard': {
+        version: 1,
+        vendor: 'fact',
+        validate: () => {
+          calls++;
+
+          return { issues: [{ message: 'body required' }] };
+        },
+      },
+    } as never;
+    const app = listen(
+      new Elysia()
+        .get('/g', ({ body }) => ({ body: body ?? null }), { body: required })
+        .head('/h', () => new Response(null, { status: 204 }), { body: required }),
+    );
+
+    expect(await (await fetch(urlOf(app, '/g'))).json()).toEqual({ body: null });
+    expect((await fetch(urlOf(app, '/h'), { method: 'HEAD' })).status).toBe(204);
+    expect(calls).toBe(0);
+  });
+
   it('[B34] an HttpException thrown in a parse hook reaches onError as a ParseError', async () => {
     let caught: unknown;
     const app = listen(

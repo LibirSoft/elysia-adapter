@@ -42,7 +42,7 @@
     "P1.context.011": {
       "class": "ELYSIA-LIMIT",
       "level": "E1",
-      "reason": "context.query keeps only the last value of a repeated key (B31); every value is only reachable by parsing the query string with URLSearchParams (E3)",
+      "reason": "on a route without a query contract (the scenario's), context.query keeps only the last value of a repeated key (B31); every value is only reachable by parsing the query string with URLSearchParams (E3). A query contract switches Elysia to its Standard Schema parser, which collects repeats but splits commas (SE-validation-05)",
       "evidence": "test/unit/elysia/input.test.ts",
       "finding": "SE-context-02",
       "symptom": "assertion"

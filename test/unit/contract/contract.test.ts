@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { ASENA_CONTEXT_CONTRACT, type RequestSchemas } from '@asenajs/asena/adapter';
 import { t } from 'elysia';
 import { defineContext } from '../../../lib/defineContext';
-import { route, startAdapter, stopAdapters } from '../support/adapter';
+import { recordingLogger, route, startAdapter, stopAdapters } from '../support/adapter';
 import { failing, object, probe, schema } from './schemas';
 
 afterEach(stopAdapters);
@@ -156,6 +156,68 @@ describe('route context contracts on Elysia schemas', () => {
     expect((await post({ headers: { 'content-type': 'application/xml' }, body: '<a/>' })).status).toBe(415);
     expect((await post({ headers: { 'content-type': 'application/xml' } })).status).toBe(200);
     expect(seen.calls).toBe(1);
+  });
+
+  it('fails a GET or HEAD request whose route declares a body or form contract, which Elysia would skip', async () => {
+    const seen = probe();
+    const { logger, entries } = recordingLogger();
+    let handled = 0;
+    const handler = (ctx: any) => {
+      handled++;
+
+      return ctx.send({ input: ctx.input });
+    };
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(contractRoute('GET', '/get-body', { body: object('body', ['name'], seen) }, handler));
+      adapter.registerRoute(contractRoute('HEAD', '/head-body', { body: object('body', ['name'], seen) }, handler));
+      adapter.registerRoute(contractRoute('GET', '/get-form', { form: object('form', ['name'], seen) }, handler));
+    }, logger);
+
+    expect((await app.fetch('/get-body')).status).toBe(500);
+    expect((await app.fetch('/head-body', { method: 'HEAD' })).status).toBe(500);
+    expect(
+      (await app.fetch('/get-form', { headers: { 'content-type': 'application/x-www-form-urlencoded' } })).status,
+    ).toBe(500);
+    expect(handled).toBe(0);
+    expect(seen.calls).toBe(0);
+    expect(String(entries.find((entry) => entry.level === 'error')?.meta?.error?.message)).toContain(
+      'Elysia does not validate a request body on GET or HEAD',
+    );
+  });
+
+  it('on a route with a query contract, reads the query as Elysia’s Standard Schema parser shaped it (B35)', async () => {
+    const read = async (ctx: any) =>
+      ctx.send({ one: await ctx.getQuery('q'), every: await ctx.getQueryAll('q'), all: ctx.getAllQueries() });
+    const text = schema(
+      'query',
+      (value) =>
+        typeof (value as { q?: unknown }).q === 'string'
+          ? { value }
+          : { issues: [{ message: 'q must be a string', path: ['q'] }] },
+      probe(),
+    );
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(
+        contractRoute('GET', '/any', { query: schema('query', (value) => ({ value }), probe()) }, read),
+      );
+      adapter.registerRoute(contractRoute('GET', '/string', { query: text }));
+      adapter.registerRoute(route('GET', '/plain', read));
+    });
+
+    expect(await (await app.fetch('/plain?q=a,b')).json()).toEqual({ one: 'a,b', every: ['a,b'], all: { q: 'a,b' } });
+    expect(await (await app.fetch('/any?q=a,b')).json()).toEqual({
+      one: 'b',
+      every: ['a', 'b'],
+      all: { q: ['a', 'b'] },
+    });
+    expect(await (await app.fetch('/any?q=x&q=y')).json()).toEqual({
+      one: 'y',
+      every: ['x', 'y'],
+      all: { q: ['x', 'y'] },
+    });
+    expect((await app.fetch('/string?q=a,b')).status).toBe(400);
+    expect((await app.fetch(`/string?q=${encodeURIComponent('[1]')}`)).status).toBe(400);
+    expect((await app.fetch('/string?q=ab')).status).toBe(200);
   });
 
   it('gives getBody() and getParseBody() the validated output, not the raw body', async () => {

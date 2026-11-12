@@ -23,6 +23,8 @@ Owner: stage 2 (WP-06, section "contract", `.020`-`.031`); stage 3 (WP-08, secti
 | the contract's body rules | E2 | Elysia's parser (B34) | a `derive` hook on contract routes, after the route's middlewares: 415 for a body schema with a non-JSON media type, including a non-empty body Elysia left unparsed (no content type, or one it does not parse; read from a clone of the request), 415 for a form schema with a non-form media type; a route-local `parse` hook parses `application/*+json`, which Elysia leaves unread; an empty body stays `undefined` | an error thrown in a `parse` hook reaches `onError` as `ParseError` (B34, `validation.test.ts`), so the 415 cannot be raised at the parse stage | - |
 | invalid JSON | E2 | `ParseError` (B34) | `HttpException(400)` in the error glue | - | - |
 | boot-time checks | E1 | - | `registerRoute` runs core's `assertRouteContract` and `assertContextAdapter(contextClass, 'elysia-adapter')` | - | - |
+| a query contract keeps the query's raw strings | red (no scenario) | a Standard Schema `query` switches Elysia to `parseQueryStandardSchema`: a value with `,` is split, `[...]` / `{...}` are JSON-parsed, a repeated key becomes an array (B35) | none: the schema and `getQuery` / `getQueryAll` / `getAllQueries` see that shape | `validation.test.ts` ("a Standard Schema query switches Elysia to a parser ...") | parse the query string with `URLSearchParams` and validate it outside Elysia |
+| a body / form contract on a GET or HEAD route | E2 (refusal) | Elysia never validates a body on GET / HEAD (B35) | the body-rule `derive` fails such a request with an internal error before the handler runs | `validation.test.ts` ("a body schema on a GET or HEAD route is never validated") | run the body schema outside Elysia on an empty body |
 | the documented validation order body/form -> query -> params -> headers | red | Elysia validates headers -> params -> query -> body (B35) | - | `validation.test.ts` (B35) | validate the contract in the adapter's own order with `prepareContextValidation`, outside Elysia |
 
 ### First-failure log
@@ -82,6 +84,37 @@ global middleware must see `input` throw (`.031`).
 - Evidence: `test/unit/contract/contract.test.ts` ("answers 415 for a non-empty body Elysia left unparsed").
 - Proposed change: extend the contract body-rule scenario with an untyped body and an `application/xml` body, both
   expecting 415.
+- Status: confirmed.
+
+#### SE-validation-05 (ELYSIA-LIMIT)
+
+- Observation: a route with a `query` contract hands Elysia a Standard Schema, and Elysia then parses the query with
+  `parseQueryStandardSchema` instead of `parseQueryFromURL`. A value containing `,` becomes an array, a value shaped
+  `[...]` or `{...}` is JSON-parsed, and a repeated key becomes an array. A schema requiring `q` to be a string
+  answers 400 for `?q=a,b` and `?q=[1]`, where the hono reference validates the raw strings and answers 200; with a
+  pass-through schema `getQuery('q')` is `'b'`, `getQueryAll('q')` is `['a', 'b']` and `getAllQueries()` is
+  `{ q: ['a', 'b'] }` instead of `'a,b'` / `['a,b']`. On these routes, and only on them, repeated keys are kept
+  (SE-context-02 holds for routes without a query contract). Recovering the raw strings means parsing the URL
+  outside Elysia (E3). No scenario sends a comma or a JSON-looking query value, so the run stays green.
+- Evidence: `test/unit/elysia/validation.test.ts` ("[B35] a Standard Schema query switches Elysia to a parser ...");
+  `test/unit/contract/contract.test.ts` ("on a route with a query contract, reads the query as Elysia's Standard
+  Schema parser shaped it"); `node_modules/elysia/dist/compose.mjs:968`, `parse-query.mjs:42-90`.
+- Proposed change: a contract scenario with `?q=a,b` and `?q=[1]` against a string schema, and `getQuery` on that
+  route.
+- Status: confirmed.
+
+#### SE-validation-06 (ELYSIA-LIMIT, GAP)
+
+- Observation: Elysia only emits body validation when the method may carry a body, so a `body` or `form` contract on a
+  GET or HEAD route is never run and `ctx.input.body` is `undefined` even for a required schema. Core and the hono
+  reference validate the empty body as `undefined` and answer 400 for a required schema. The schema cannot be run
+  outside Elysia (E3), so the adapter refuses the request: the body-rule `derive` throws an internal error naming the
+  route before the handler runs (500, logged). No scenario declares a body contract on a GET route.
+- Evidence: `test/unit/elysia/validation.test.ts` ("[B35] a body schema on a GET or HEAD route is never
+  validated"); `test/unit/contract/contract.test.ts` ("fails a GET or HEAD request whose route declares a body or
+  form contract"); `node_modules/elysia/dist/compose.mjs:262`.
+- Proposed change: a contract scenario with a required body schema on a GET route, expecting the 400 core's rule
+  gives; the contract doc comments could also say whether a body contract on GET is allowed at all.
 - Status: confirmed.
 
 ## Legacy

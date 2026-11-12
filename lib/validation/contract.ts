@@ -107,8 +107,17 @@ async function hasUnparsedBody(context: ElysiaContext): Promise<boolean> {
   return (await request.clone().arrayBuffer()).byteLength > 0;
 }
 
-export function createBodyRules(contract: Readonly<RequestSchemas>) {
+export function createBodyRules(contract: Readonly<RequestSchemas>, method: string) {
+  const bodySkipped = Boolean(contract.body || contract.form) && (method === 'GET' || method === 'HEAD');
+
   return async (context: ElysiaContext): Promise<void> => {
+    if (bodySkipped) {
+      throw new Error(
+        `ElysiaAdapter: ${method} ${context.route} declares a body or form contract, but Elysia does not validate ` +
+          'a request body on GET or HEAD',
+      );
+    }
+
     const media = mediaTypeOf(context.request);
 
     if (contract.form && !FORM_MEDIA.has(media)) {
