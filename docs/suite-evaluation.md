@@ -62,6 +62,7 @@ Every fail is `pending` in the ledger under the work order that owns it; none is
 | Checkpoint | Commit | Registered | Pass | Fail | Skip | Bun errors | Wall time |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | WP-02 walking skeleton | `7bd1afb` | 256 | 64 | 177 | 15 | 2 | 2.7 s |
+| WP-03 context surface | WP-03 commit | 256 | 83 | 158 | 15 | 2 | 2.8 s |
 
 "Bun errors" are the "Unhandled error between tests" Bun reports; both come from `P1.exceptions.033.null` /
 `.undefined` (see section 5).

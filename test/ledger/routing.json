@@ -23,9 +23,17 @@
     "P1.routing.061"
   ],
   "skip": {},
-  "red": {},
+  "red": {
+    "P1.routing.012": {
+      "class": "ELYSIA-LIMIT",
+      "level": "E1",
+      "reason": "Elysia keeps %2F encoded in a path parameter (preserveEncodedSlashes, B27); decoding it again in the adapter cannot tell %2F from %252F, which Bun already decoded once",
+      "evidence": "test/unit/elysia/routing.test.ts",
+      "finding": "SE-routing-01",
+      "symptom": "assertion"
+    }
+  },
   "pending": {
-    "P1.routing.012": "WP-03",
     "P1.routing.050": "WP-05",
     "P1.routing.051": "WP-05",
     "P1.routing.070": "WP-04",

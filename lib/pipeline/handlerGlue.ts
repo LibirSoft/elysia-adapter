@@ -1,15 +1,15 @@
-import type { AsenaHandler, ContractContextClass } from '@asenajs/asena/adapter';
+import type { AsenaHandler } from '@asenajs/asena/adapter';
 import type { Context as ElysiaContext } from 'elysia';
-import { ElysiaContextWrapper } from '../ElysiaContextWrapper';
+import { type RouteTable, wrapperOf } from './routes';
+import { stateOf } from './state';
 
-type WrapperClass = new (context: ElysiaContext) => ElysiaContextWrapper<any>;
+export function createHandlerGlue(handler: AsenaHandler<any>, routes: RouteTable) {
+  return async (context: ElysiaContext): Promise<unknown> => {
+    const state = stateOf(context);
+    const wrapper = wrapperOf(context, routes);
+    const call = () => handler(wrapper);
+    const result = await (state.run ? state.run(call) : call());
 
-export function createWrapper(context: ElysiaContext, contextClass?: ContractContextClass): ElysiaContextWrapper<any> {
-  const Wrapper = (contextClass ?? ElysiaContextWrapper) as unknown as WrapperClass;
-
-  return new Wrapper(context);
-}
-
-export function createHandlerGlue(handler: AsenaHandler<any>, contextClass?: ContractContextClass) {
-  return (context: ElysiaContext) => handler(createWrapper(context, contextClass));
+    return result ?? state.redirected;
+  };
 }

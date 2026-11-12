@@ -14,7 +14,7 @@ import type { Server } from 'bun';
 import { Elysia } from 'elysia';
 import type { Context } from './defaults/Context';
 import { ElysiaWebsocketAdapter } from './ElysiaWebsocketAdapter';
-import { createErrorGlue, createHandlerGlue } from './pipeline';
+import { createErrorGlue, createHandlerGlue, createRequestEntry, retainBody, RouteTable } from './pipeline';
 import type { ElysiaAdapterOptions } from './types/ElysiaAdapterOptions';
 import type { ValidationSchema } from './types/ValidationSchema';
 import { notImplemented } from './utils/notImplemented';
@@ -183,14 +183,22 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
     const resolved = this.serveOptionsProvider ? await this.serveOptionsProvider() : undefined;
     const app = new Elysia({ handler: { standardHostname: false } });
 
+    const routes = new RouteTable();
+
     app.onError(createErrorGlue(this.logger));
 
     for (const { path, bundle } of this.htmlRoutes) {
       app.get(path, bundle as never);
     }
 
+    app.onParse({ as: 'global' }, retainBody);
+    app.derive({ as: 'global' }, createRequestEntry(routes));
+
     for (const route of this.routes) {
-      app.route(route.method.toUpperCase(), route.path, createHandlerGlue(route.handler, route.contextClass));
+      const method = route.method.toUpperCase();
+
+      routes.add(method, route.path, { contextClass: route.contextClass });
+      app.route(method, route.path, createHandlerGlue(route.handler, routes));
     }
 
     const { hostname, port, ...serveOptions } = resolved?.serveOptions ?? {};

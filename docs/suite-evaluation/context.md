@@ -1,0 +1,66 @@
+# Area: `context`
+
+Owner: stage 2 (WP-03; `.007`, `.040`, `.041`, `.045` need the bridge of WP-04, `.006` the error glue of WP-05).
+
+## Scoreboard
+
+| Registered | Pass | Skip | Red | Pending |
+| --- | --- | --- | --- | --- |
+| 31 | 23 | 0 | 3 | 5 |
+
+Red: `P1.context.008` (OVERSPEC), `P1.context.011` and `.012` (ELYSIA-LIMIT, one cause).
+
+## Elysia-first log
+
+| Behaviour | Level | Elysia mechanism | Glue | Why E1 failed (test) | E3 would do |
+| --- | --- | --- | --- | --- | --- |
+| one wrapper per request, shared by every hook | E2 | the Elysia context object, the same from `onRequest` to `afterResponse` (B21) | per-request state under a registered symbol on the context; the wrapper class is the route's `contextClass`, found from `context.route` and the method | Elysia has no per-request store the hooks share besides the context itself | - |
+| static analysis gives the glue every property | E1 | sucrose: a function that passes the whole context on is given everything (B21) | none: every glue passes the context on | a hook that reads the context dynamically gets nothing (`test/unit/elysia/input.test.ts`) | - |
+| `headers` | E1 / E2 | `context.headers` (lower-cased, repeated values joined, B32) | snapshot taken before validation replaces it; on an unmatched request (no `context.headers`, B23) the same map from `context.request.headers` | the not-found context has no `headers` (`input.test.ts`) | - |
+| `getBody` / `getParseBody` | E1 | `context.body` from Elysia's parser (B34) | `{}` when Elysia left it undefined | - | - |
+| `getArrayBuffer` / `getBlob` / `getFormData` | E2 | Elysia's parser consumes the request | a `parse`-stage hook keeps `request.clone()`; each read clones it again; `getBlob` builds the `Blob` with the request's content type | a served Bun `Request`'s `blob()` has an empty `type`, also on a clone (`test/unit/context/context.test.ts`) | - |
+| `getParam` | E1 | `context.params` (B27) | none | - | - |
+| `getQuery` / `getQueryAll` / `getAllQueries` | E1 / red | `context.query` | shape only | a repeated key keeps the last value (B31, `input.test.ts`) | parse the query string with `URLSearchParams` |
+| `getCookie` / `setCookie` / `deleteCookie` | E2 | the cookie jar `context.cookie[name]` (B33), `signCookie` / `unsignCookie` from `elysia/utils` | a value the jar JSON-parsed is turned back into a string; `deleteCookie` sets `value ''`, `maxAge 0`, `expires` epoch through the jar (`remove()` of a cookie the request did not carry writes nothing) | `input.test.ts` (B33) | - |
+| `getValue` / `setValue` | E2 | the Elysia context | a `Map` in the per-request state | Elysia's `store` is app-wide | - |
+| `setWebSocketValue` / `getWebSocketValue` | E1 | `context.values`, copied into `ws.data` by Elysia's upgrade (B39) | none | - | - |
+| `send` / `html` | E2 | the handler's `Response` is merged with `set` (B25) | a web `Response` with an explicit content type, because a rebuilt `Response` loses the type Bun would infer | `context.test.ts`, B25 | - |
+| `redirect` | E1 | `context.redirect(url)` | the glue answers with it when the handler returns nothing (the contract types `redirect` as `void`) | - | - |
+| `routePattern` | E1 | `context.route` | none | - | - |
+| `getRequestIp` | E1 | `context.server.requestIP(context.request)` (B43) | cached | - | - |
+| `setResponseHeader` / `appendResponseHeader` | E1 | `context.set.headers` | append joins with `, `; the `Response`'s own value wins (B25) | - | - |
+
+## First-failure log
+
+| Scenario id | Failure message as printed (trimmed) | Actual cause in the adapter | Ladder level | Note |
+| --- | --- | --- | --- | --- |
+| `P1.context.003` | `- "type": "text/plain;charset=utf-8"` / `+ "type": ""` | `getBlob` returned the clone's own `blob()`, whose type Bun leaves empty on a served request | L1 | fixed in WP-03 |
+| `P1.context.008` | `"json, whitespace only"`, `- 200 {first: {}, second: {}}` / `+ 500` | Elysia's parser rejects the body before the handler runs | L1 (plus B34) | red |
+| `P1.context.011` | `color: [` `- "red",` `"blue" ]` | `context.query` keeps the last value | L1 | red |
+| `P1.context.012` | `- color: ["red", "blue"]` / `+ color: "blue"` | same | L1 | red, same cause |
+
+The fixtures and scenario sources were read up front (`src/areas/context/*`, L4) to plan the work order; every
+failure above was identified from the printed diff alone.
+
+## Findings
+
+### SE-context-01 (OVERSPEC)
+
+- Observation: `P1.context.008` requires `getBody()` to resolve `{}` for an `application/json` body that is only
+  whitespace. Elysia's parser answers such a body with `ParseError` before any hook the adapter owns sees it.
+- Evidence: `test/unit/elysia/input.test.ts` ("[B34] a whitespace-only JSON body ..."); the assertion is
+  `dist/areas/context/scenarios.js:248`. `AsenaContext.getBody` documents no empty-body rule.
+- Why it matters to a third-party author: an adapter on a framework with its own body parser cannot meet it without
+  replacing that parser for JSON.
+- Proposed change: drop the whitespace-only case from `.008`, or state the empty-body rule in the `getBody` doc
+  comment so the requirement is part of the contract.
+- Status: confirmed.
+
+### SE-context-02 (ELYSIA-LIMIT)
+
+- Observation: `getQueryAll` / `getAllQueries` cannot report repeated keys: `context.query` keeps the last value only.
+- Evidence: `test/unit/elysia/input.test.ts` ("[B31] ..."), `test/unit/context/context.test.ts` ("keeps only the
+  last value of a repeated query key").
+- Why it matters: the contract documents `["red", "blue"]` explicitly; an Elysia adapter is red here by design.
+- Proposed change: none for the suite; the two scenarios name the behaviour precisely.
+- Status: confirmed.
