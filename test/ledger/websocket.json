@@ -1,31 +1,39 @@
 {
-  "pass": [],
+  "pass": [
+    "P1.websocket.001",
+    "P1.websocket.002",
+    "P1.websocket.003",
+    "P1.websocket.004",
+    "P1.websocket.005",
+    "P1.websocket.006",
+    "P1.websocket.007",
+    "P1.websocket.010",
+    "P1.websocket.011",
+    "P1.websocket.020",
+    "P1.websocket.021",
+    "P1.websocket.022",
+    "P1.websocket.023",
+    "P1.websocket.024",
+    "P1.websocket.025",
+    "P1.websocket.030",
+    "P1.websocket.031",
+    "P1.websocket.033",
+    "P1.websocket.040",
+    "P1.websocket.041",
+    "P1.websocket.042",
+    "P1.websocket.043",
+    "P1.websocket.050"
+  ],
   "skip": {},
-  "red": {},
-  "pending": {
-    "P1.websocket.001": "WP-11",
-    "P1.websocket.002": "WP-11",
-    "P1.websocket.003": "WP-11",
-    "P1.websocket.004": "WP-11",
-    "P1.websocket.005": "WP-11",
-    "P1.websocket.006": "WP-11",
-    "P1.websocket.007": "WP-11",
-    "P1.websocket.010": "WP-11",
-    "P1.websocket.011": "WP-11",
-    "P1.websocket.020": "WP-11",
-    "P1.websocket.021": "WP-11",
-    "P1.websocket.022": "WP-11",
-    "P1.websocket.023": "WP-11",
-    "P1.websocket.024": "WP-11",
-    "P1.websocket.025": "WP-11",
-    "P1.websocket.030": "WP-11",
-    "P1.websocket.031": "WP-11",
-    "P1.websocket.032": "WP-11",
-    "P1.websocket.033": "WP-11",
-    "P1.websocket.040": "WP-11",
-    "P1.websocket.041": "WP-11",
-    "P1.websocket.042": "WP-11",
-    "P1.websocket.043": "WP-11",
-    "P1.websocket.050": "WP-11"
-  }
+  "red": {
+    "P1.websocket.032": {
+      "class": "ELYSIA-LIMIT",
+      "level": "E2",
+      "reason": "Elysia's Bun-level websocket.ping(ws) forwards only the socket to the route's ping handler, so the ping payload never reaches the adapter (B39); onPing gets an empty Buffer and the scenario's payload assertion fails",
+      "evidence": "test/unit/elysia/ws.test.ts",
+      "finding": "SE-websocket-01",
+      "symptom": "assertion"
+    }
+  },
+  "pending": {}
 }

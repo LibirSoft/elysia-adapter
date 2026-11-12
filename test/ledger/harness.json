@@ -7,13 +7,12 @@
     "P1.harness.010",
     "P1.harness.012",
     "P1.harness.013",
+    "P1.harness.020",
     "P1.harness.030"
   ],
   "skip": {
     "P1.harness.011": "optional.zodValidator"
   },
   "red": {},
-  "pending": {
-    "P1.harness.020": "WP-11"
-  }
+  "pending": {}
 }
