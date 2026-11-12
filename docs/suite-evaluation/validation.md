@@ -200,3 +200,8 @@ unchanged (10 `skip`). Coverage is this repo's unit tests, mapped id by id in `c
 
 - `test/unit/lifecycle/seams.test.ts` (outside WP-08's file list): its two "not implemented (WP-08)" expectations
   are dropped, because the legacy validator seam is filled and no longer throws.
+- `lib/validation/contract.ts` (WP-06's file): its local `ElysiaTarget` type and `InputTarget` map are removed and
+  imported from `lib/validation/targets.ts`, so the contract and legacy dialects share one mapping. No behaviour
+  change.
+- `lib/validation/targets.ts` (new, outside WP-08's file list): holds `ElysiaTarget`, the `InputTarget` -> Elysia
+  target map and Elysia's validation order, used by both `contract.ts` and `legacy.ts`.
