@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { ElysiaWebsocketAdapter } from '../../../lib/ElysiaWebsocketAdapter';
 import { createStaticHandler } from '../../../lib/static';
-import { createStream, takeStream } from '../../../lib/stream';
+import { takeStream } from '../../../lib/stream';
 import { prepareLegacyValidator } from '../../../lib/validation';
 import { recordingLogger, route, startAdapter, stopAdapters } from '../support/adapter';
 
@@ -14,9 +14,6 @@ describe('seams for the feature stages', () => {
 
     expect(() => prepareLegacyValidator({}, { cache: true, routeLabel: 'GET /x', logger })).toThrow('(WP-08)');
     expect(() => createStaticHandler({} as never, {} as never)).toThrow('(WP-09)');
-    expect(() => createStream('stream', async () => {}, undefined, { request: new Request('http://x/') })).toThrow(
-      '(WP-10)',
-    );
     expect(() => ws.registerWebSocket()).toThrow('(WP-11)');
     expect(() => ws.prepareWebSocket()).toThrow('(WP-11)');
     expect(() => ws.mount({} as never, [], {} as never)).toThrow('(WP-11)');

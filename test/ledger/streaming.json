@@ -1,25 +1,25 @@
 {
-  "pass": [],
+  "pass": [
+    "P1.streaming.001",
+    "P1.streaming.002",
+    "P1.streaming.003",
+    "P1.streaming.004",
+    "P1.streaming.005",
+    "P1.streaming.006",
+    "P1.streaming.007",
+    "P1.streaming.008",
+    "P1.streaming.010",
+    "P1.streaming.011",
+    "P1.streaming.012",
+    "P1.streaming.020",
+    "P1.streaming.021",
+    "P1.streaming.022",
+    "P1.streaming.023",
+    "P1.streaming.024",
+    "P1.streaming.025",
+    "P1.streaming.030"
+  ],
   "skip": {},
   "red": {},
-  "pending": {
-    "P1.streaming.001": "WP-10",
-    "P1.streaming.002": "WP-10",
-    "P1.streaming.003": "WP-10",
-    "P1.streaming.004": "WP-10",
-    "P1.streaming.005": "WP-10",
-    "P1.streaming.006": "WP-10",
-    "P1.streaming.007": "WP-10",
-    "P1.streaming.008": "WP-10",
-    "P1.streaming.010": "WP-10",
-    "P1.streaming.011": "WP-10",
-    "P1.streaming.012": "WP-10",
-    "P1.streaming.020": "WP-10",
-    "P1.streaming.021": "WP-10",
-    "P1.streaming.022": "WP-10",
-    "P1.streaming.023": "WP-10",
-    "P1.streaming.024": "WP-10",
-    "P1.streaming.025": "WP-10",
-    "P1.streaming.030": "WP-10"
-  }
+  "pending": {}
 }
