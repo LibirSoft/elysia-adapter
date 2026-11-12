@@ -5,6 +5,7 @@
     "": {
       "name": "@asenajs/elysia-adapter",
       "devDependencies": {
+        "@asenajs/adapter-conformance": "./vendor/asenajs-adapter-conformance-0.12.0-dev.0.tgz",
         "@asenajs/asena": "^0.13.0",
         "@eslint/js": "^9.39.5",
         "@types/bun": "^1.4.4",
@@ -25,6 +26,8 @@
     },
   },
   "packages": {
+    "@asenajs/adapter-conformance": ["@asenajs/adapter-conformance@./vendor/asenajs-adapter-conformance-0.12.0-dev.0.tgz", { "peerDependencies": { "@asenajs/asena": "^0.13.0", "zod": "^4.3.6" }, "optionalPeers": ["zod"] }, "sha512-5tzmz0TutZNSPMz3jK/flD85g45OxbywOTuzbB4jYk8F/hIGnfy6U7ttm9ijHMfK+8HmYXvJQ7Yvug/bhLL8qw=="],
+
     "@asenajs/asena": ["@asenajs/asena@0.13.0", "", { "dependencies": { "reflect-metadata": "^0.2.2" } }, "sha512-CjF25AT9ffXsFXQ6OGRu7qyrj3juzhx84zkZAzXyZ8cNFmaV+smG5feWzIDjuYxckeM9M7aBtuzfdEfImU+1uw=="],
 
     "@borewit/text-codec": ["@borewit/text-codec@0.2.3", "", {}, "sha512-49CycTz1aAZmvFcwkeFyhud1HUmRIB5Tabf7ALV+VA4Iu85MTfz2cUwzPagMFAdVBvrWdkCxG67I30tUwwpKsw=="],
