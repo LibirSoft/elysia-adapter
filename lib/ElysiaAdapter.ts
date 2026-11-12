@@ -24,13 +24,22 @@ import {
   createRequestEntry,
   createUnwindHook,
   drain,
+  type ErrorTranslator,
+  type FeatureDeps,
   retainBody,
   RouteTable,
+  wrapperOf,
 } from './pipeline';
+import { createStaticHandler } from './static';
 import type { ElysiaAdapterOptions } from './types/ElysiaAdapterOptions';
-import { contractRouteSchemas, createBodyRules, createContractTranslator, parsePlusJson } from './validation/contract';
 import type { ValidationSchema } from './types/ValidationSchema';
-import { notImplemented } from './utils/notImplemented';
+import {
+  contractRouteSchemas,
+  createBodyRules,
+  createContractTranslator,
+  parsePlusJson,
+  prepareLegacyValidator,
+} from './validation';
 
 interface HtmlRoute {
   path: string;
@@ -57,6 +66,10 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
 
   private readonly globalMiddlewares: GlobalMiddlewareEntry[] = [];
 
+  private readonly websocketRoutes: WebsocketRouteParams<Context>[] = [];
+
+  private readonly wsAdapter: ElysiaWebsocketAdapter;
+
   protected errorHandler?: ErrorHandler<Context>;
 
   protected notFoundHandler?: NotFoundHandler<Context>;
@@ -71,8 +84,10 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
 
   public constructor(options: ElysiaAdapterOptions = {}) {
     const logger: ServerLogger = options.logger ?? console;
+    const websocketAdapter = options.websocketAdapter ?? new ElysiaWebsocketAdapter(logger);
 
-    super(logger, options.websocketAdapter ?? new ElysiaWebsocketAdapter(logger));
+    super(logger, websocketAdapter);
+    this.wsAdapter = websocketAdapter;
   }
 
   public get app(): Elysia | undefined {
@@ -95,12 +110,12 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
     this.routes.push(params);
   }
 
-  public registerHTMLRoute(path: string, htmlBundle: unknown): void {
+  public registerHTMLRoute(path: string, htmlBundle: unknown, _controllerName?: string, _basePath?: string): void {
     this.htmlRoutes.push({ path, bundle: htmlBundle });
   }
 
-  public registerWebsocketRoute(_params: WebsocketRouteParams<Context>): void {
-    notImplemented('ElysiaAdapter.registerWebsocketRoute', 'WP-11');
+  public registerWebsocketRoute(params: WebsocketRouteParams<Context>): void {
+    this.websocketRoutes.push(params);
   }
 
   public onError(errorHandler: ErrorHandler<Context>): void {
@@ -156,6 +171,7 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
 
   private async stopApp(closeActiveConnections: boolean): Promise<void> {
     await this.starting?.catch(() => undefined);
+    await this.wsAdapter.shutdown();
 
     const app = this._app;
 
@@ -165,32 +181,34 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
     this._app = undefined;
   }
 
-  private warnUnapplied(): void {
-    const unapplied: string[] = [];
+  private assertNoHtmlCollision(): void {
+    const taken = new Map<string, string>();
 
-    for (const route of this.routes) {
-      const label = `${route.method.toUpperCase()} ${route.path}`;
+    for (const route of this.routes) taken.set(normalizePath(route.path), `${route.method.toUpperCase()} route`);
+    for (const route of this.websocketRoutes) taken.set(normalizePath(route.path), 'WebSocket route');
 
-      if (route.validator) unapplied.push(`validator on ${label} (WP-08)`);
-      if (route.staticServe) unapplied.push(`static serve on ${label} (WP-09)`);
+    for (const { path } of this.htmlRoutes) {
+      const owner = taken.get(normalizePath(path));
+
+      if (owner) {
+        throw new Error(`ElysiaAdapter: HTML route collision: ${path} is also served by a ${owner}`);
+      }
     }
-
-    if (unapplied.length === 0) return;
-
-    this.logger.warn(
-      `ElysiaAdapter: not applied yet, requests run without them: ${unapplied.join('; ')}. ` +
-        'Do not rely on this build for guarded or validated routes.',
-    );
   }
 
   private async listen(options?: AsenaStartOptions): Promise<ElysiaServer> {
-    this.warnUnapplied();
+    this.assertNoHtmlCollision();
 
     const resolved = this.serveOptionsProvider ? await this.serveOptionsProvider() : undefined;
     const app = new Elysia({ handler: { standardHostname: false } });
-
     const routes = new RouteTable();
     const globals = [...this.globalMiddlewares];
+    const translators: ErrorTranslator[] = [createContractTranslator(routes)];
+    const deps: FeatureDeps = {
+      logger: this.logger,
+      wrapperOf: (context) => wrapperOf(context, routes),
+      entryHooks: (middlewares) => middlewares.map((middleware) => createEntryHook(middleware, routes)),
+    };
 
     app.onError(
       createErrorGlue({
@@ -199,7 +217,7 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
         globals,
         errorHandler: this.errorHandler,
         notFoundHandler: this.notFoundHandler,
-        translators: [createContractTranslator(routes)],
+        translators,
       }),
     );
 
@@ -218,36 +236,74 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
     app.onAfterResponse({ as: 'global' }, drain);
 
     for (const route of this.routes) {
-      const method = route.method.toUpperCase();
-      const path = route.path.startsWith('/') ? route.path : `/${route.path}`;
-      const contract = route.contextContract;
-      const plugin = new Elysia();
+      await this.mountRoute(app, route, routes, deps, translators);
+    }
 
-      if (contract) plugin.onParse(parsePlusJson);
+    const websockets = this.websocketRoutes.length > 0;
 
-      for (const middleware of route.middlewares ?? []) {
-        plugin.derive(createEntryHook(middleware, routes));
-      }
-
-      if (contract) plugin.derive(createBodyRules(contract));
-
-      routes.add(method, path, { contextClass: route.contextClass, contract });
-      app.use(
-        plugin.route(
-          method,
-          path,
-          createHandlerGlue(route.handler, routes, contract) as never,
-          (contract ? contractRouteSchemas(contract) : {}) as never,
-        ),
-      );
+    if (websockets) {
+      await this.wsAdapter.prepareWebSocket(resolved?.wsOptions);
+      this.wsAdapter.mount(app, this.websocketRoutes, deps);
     }
 
     const { hostname, port, ...serveOptions } = resolved?.serveOptions ?? {};
     const address = options?.unix ? { unix: options.unix } : { hostname, port: port ?? this.port };
 
-    app.listen({ ...serveOptions, ...address } as Parameters<typeof app.listen>[0]);
+    app.listen({
+      ...serveOptions,
+      ...address,
+      ...(websockets && { websocket: this.wsAdapter.listenOptions() }),
+    } as Parameters<typeof app.listen>[0]);
     this._app = app;
+
+    if (websockets) await this.wsAdapter.startWebsocket(app.server);
 
     return app.server;
   }
+
+  private async mountRoute(
+    app: Elysia,
+    route: RouteParams<Context, ValidationSchema>,
+    routes: RouteTable,
+    deps: FeatureDeps,
+    translators: ErrorTranslator[],
+  ): Promise<void> {
+    const method = route.method.toUpperCase();
+    const path = normalizeLeadingSlash(route.path);
+    const contract = route.contextContract;
+    const legacy = route.validator
+      ? await prepareLegacyValidator(route.validator, {
+          cache: route.validatorCache !== false,
+          routeLabel: `${method} ${path}`,
+          logger: this.logger,
+        })
+      : undefined;
+    const plugin = new Elysia();
+
+    if (contract) plugin.onParse(parsePlusJson);
+
+    for (const hook of deps.entryHooks(route.middlewares ?? [])) plugin.derive(hook as never);
+
+    if (contract) plugin.derive(createBodyRules(contract));
+    if (legacy?.perRequest) plugin.derive(legacy.perRequest as never);
+    if (legacy) translators.push((error, context) => legacy.translate(error, context));
+
+    const handler = route.staticServe
+      ? createStaticHandler(route.staticServe, deps)
+      : createHandlerGlue(route.handler, routes, contract);
+    const schemas = contract ? contractRouteSchemas(contract) : (legacy?.schemas ?? {});
+
+    routes.add(method, path, { contextClass: route.contextClass, contract });
+    app.use(plugin.route(method, path, handler as never, schemas as never));
+  }
+}
+
+function normalizeLeadingSlash(path: string): string {
+  return path.startsWith('/') ? path : `/${path}`;
+}
+
+function normalizePath(path: string): string {
+  const leading = normalizeLeadingSlash(path);
+
+  return leading.length > 1 && leading.endsWith('/') ? leading.slice(0, -1) : leading;
 }

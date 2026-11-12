@@ -127,7 +127,8 @@ async function unwindAfterHandle(context: ElysiaContext & { responseValue?: unkn
   }
 
   const set = context.set as { status?: number | string; headers: Record<string, string> };
-  const placeholder = new Response(null, { status: typeof set.status === 'number' ? set.status : 200 });
+  const placeholder =
+    state.streamed ?? new Response(null, { status: typeof set.status === 'number' ? set.status : 200 });
   const final = await unwind(context, placeholder);
 
   if (final !== placeholder) return final;

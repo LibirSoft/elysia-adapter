@@ -1,0 +1,64 @@
+# Area: `lifecycle`
+
+Owner: stage 2 (WP-07).
+
+## Scoreboard
+
+| Registered | Pass | Skip | Red | Pending |
+| --- | --- | --- | --- | --- |
+| 17 | 17 | 0 | 0 | 0 |
+
+`.030` passed once `getValue` existed (WP-03: the fixture's route reads a value), `.020` once the error glue called
+the application's `onError` (WP-05).
+
+## Elysia-first log
+
+| Behaviour | Level | Elysia mechanism | Glue | Why E1 failed (test) | E3 would do |
+| --- | --- | --- | --- | --- | --- |
+| serve the app, port 0 | E1 | `app.listen(options)`; `app.server` returned from `start()` (B14) | none | - | - |
+| `serveOptions` (sync or async) | E2 | listen options are spread after Elysia's defaults (B14) | the provider is awaited in `start()`; `port` falls back to `setPort` | - | - |
+| unix socket | E2 | `app.listen({ unix })` (B18) | `hostname` and `port` are dropped when `unix` is set | `hostname` with `unix` throws (B18, `test/unit/elysia/listen.test.ts`) | - |
+| stop | E2 | `app.stop(closeActiveConnections)` (B17) | one shared stop promise; no call when never started; the WebSocket adapter's `shutdown()` first, on every stop | a second `stop()` prints through `console.log` (B17) | - |
+| HTML routes | E1 | `app.get(path, bundle)` registered before any pipeline hook (B30) | boot-time collision check against API and WebSocket paths (trailing slash ignored) | - | - |
+| a second adapter on a taken port | E1 (pinned) | `reusePort: true` (B19) | none: Elysia's default kept; `serveOptions.reusePort: false` restores the failure | - | - |
+| `beforeExit` listeners | E1 (pinned) | `listen()` adds one per call and never removes it (B16) | none | - | - |
+
+## Seams for stages 3-7
+
+`start()` calls them; each fails loudly with its work order until its stage lands (`test/unit/lifecycle/seams.test.ts`).
+
+| Seam | Called from | Filled by |
+| --- | --- | --- |
+| `prepareLegacyValidator(validator, { cache, routeLabel, logger })` -> `{ schemas, perRequest?, translate }` (`lib/validation/index.ts`) | `mountRoute`: the schemas go into the route options, `perRequest` becomes a `derive` hook after the middlewares, `translate` joins the error glue's translators | WP-08 |
+| `createStaticHandler(staticServe, deps)` -> handler glue (`lib/static/index.ts`) | `mountRoute` when `route.staticServe` is set | WP-09 |
+| `createStream(kind, callback, onError, { request })` -> placeholder `Response`; `takeStream(value)` -> generator or `undefined` (`lib/stream/index.ts`) | the wrapper's `stream` / `streamText` / `streamSSE`; the handler glue returns the generator, copies the placeholder's status and headers to `set`, and keeps the placeholder as `res` for middlewares after `next()` | WP-10 |
+| `ElysiaWebsocketAdapter.prepareWebSocket`, `mount(app, routes, deps)`, `listenOptions()`, `startWebsocket(server)`, `shutdown()` | `start()` when a WebSocket route is registered; `shutdown()` on every `stop()` | WP-11 |
+| `CorsMiddleware`, `RateLimiterMiddleware` | descriptor `builtins` | WP-12 |
+
+`deps` (`FeatureDeps`, `lib/pipeline/deps.ts`) carries the logger, `wrapperOf(context)` and `entryHooks(middlewares)`
+(the bridge's entry hooks for a route's or an upgrade's middlewares), so the feature stages need not open
+`lib/ElysiaAdapter.ts`, `lib/ElysiaContextWrapper.ts` or `lib/pipeline/*`.
+
+## First-failure log
+
+No lifecycle scenario failed after its behaviour was implemented.
+
+## Findings
+
+### SE-lifecycle-01 (GAP)
+
+- Observation: no scenario starts a second adapter on a port already in use. With Elysia's default `reusePort: true`
+  the second `listen()` succeeds silently and both servers share the port (B19).
+- Evidence: `test/unit/lifecycle/lifecycle.test.ts` ("starts a second adapter on a taken port").
+- Proposed change: a lifecycle scenario that boots two apps on one explicit port and states which outcome the contract
+  wants (an error, or documented sharing).
+- Status: confirmed.
+
+### SE-lifecycle-02 (GAP)
+
+- Observation: no scenario counts process-level listeners across start / stop cycles; Elysia's `listen()` leaks one
+  `beforeExit` listener per call (B16).
+- Evidence: `test/unit/elysia/listen-leak.test.ts`, `test/unit/lifecycle/lifecycle.test.ts`.
+- Proposed change: a lifecycle scenario that restarts an app N times and compares `process.listenerCount` for
+  `beforeExit`, `exit`, `SIGINT`, `SIGTERM`.
+- Status: confirmed.

@@ -2,16 +2,37 @@
 
 One row per contract behaviour: the level it was implemented at (`E1` Elysia as-is, `E2` glue inside something Elysia
 calls, `red` when only E3 would reach it), the Elysia mechanism, the glue, why E1 failed (with its
-`test/unit/elysia/` test), and for a red what E3 would do.
+`test/unit/elysia/` test), and for a red what E3 would do. The area files hold the detail; this is the index.
 
 | Area | Behaviour | Level | Elysia mechanism | Glue | Why E1 failed | E3 would do |
 | --- | --- | --- | --- | --- | --- | --- |
 | lifecycle | serve the app | E1 | `app.listen(options)`, `app.server` returned from `start()` | none | - | - |
+| lifecycle | `serveOptions` | E2 | listen options spread after Elysia's defaults (B14) | the provider is awaited in `start()` | - | - |
 | lifecycle | listen on a unix socket | E2 | `app.listen({ unix })` | `hostname` and `port` are dropped when `unix` is set | `hostname` with `unix` throws (B18, `listen.test.ts`) | - |
-| lifecycle | stop | E2 | `app.stop(closeActiveConnections)` | one shared stop promise; no call when never started | a second `stop()` prints through `console.log` (B17, `listen.test.ts`) | - |
-| routing | register a route | E1 | `app.route(METHOD, path, glue)` queued until `start()` | none | - | - |
-| errors | default 404 / 500 answers | E2 | `app.onError` | JSON body, `set.status = response.status` | a 200 answer from `onError` becomes 500 (B24, `lifecycle.test.ts`) | - |
-| static | HTML routes | E1 | `app.get(path, bundle)` registered before any pipeline hook | none | - | - |
+| lifecycle | stop | E2 | `app.stop(closeActiveConnections)` | one shared stop promise; no call when never started; WebSocket `shutdown()` first | a second `stop()` prints through `console.log` (B17, `listen.test.ts`) | - |
+| lifecycle | a taken port, `beforeExit` listeners | E1 (pinned) | `reusePort: true` (B19); one listener per `listen()` (B16) | none | `listen.test.ts`, `listen-leak.test.ts` | - |
+| routing | register a route | E1 | `app.route(METHOD, path, glue)` on the route's own plugin instance | queued until `start()`; a leading slash for paths without one | - | - |
+| routing | path parameters | E1 / red | `context.params` (B27) | none | `%2F` stays encoded (`routing.test.ts`) | decode `%2F` in the adapter |
+| context | one wrapper and one value map per request | E2 | the Elysia context, the same object in every hook (B21) | per-request state under a registered symbol | - | - |
+| context | the glue sees every property | E1 | static analysis gives everything to a function that passes the context on (B21) | none | a dynamic reader gets nothing (`input.test.ts`) | - |
+| context | headers, body, params, query | E1 / E2 | `context.headers` / `body` / `params` / `query` | snapshot before validation; headers from `request.headers` on the not-found context | the not-found context has no `headers` (B23, `input.test.ts`) | - |
+| context | repeated query keys | red | `context.query` keeps the last value (B31) | - | `input.test.ts` | `URLSearchParams` on the URL |
+| context | whitespace-only JSON body | red | `ParseError` (B34) | - | `input.test.ts` | a second JSON parser |
+| context | raw body reads | E2 | Elysia's parser consumes the body | a `parse` hook keeps `request.clone()` | - | - |
+| context | cookies | E2 | the cookie jar, `signCookie` / `unsignCookie` (B33) | JSON-parsed values back to strings; delete through `set` | `input.test.ts` | - |
+| context | redirect, staged headers, request IP, route pattern | E1 | `context.redirect`, `set.headers`, `server.requestIP`, `context.route` | none | - | - |
+| middleware | the onion | E2 | `derive` per middleware, `onAfterHandle`, `status(code, response)`, `onAfterResponse` (B21, B22, B41) | the bridge of plan Appendix E | Elysia has no `next()` (`lifecycle-bridge.test.ts`) | - |
+| middleware | unmatched paths | E2 | `onError` with `NOT_FOUND` (B23) | the error glue drives the global entries | no `derive` runs (B23) | - |
+| middleware | `AsyncLocalStorage` around `next()` | E2 | - | `AsyncLocalStorage.snapshot()` (B40) | `lifecycle-bridge.test.ts` | - |
+| errors | the application's `onError` and the default | E2 | `app.onError` (B7) | always a `Response`, `set.status` follows it, one log line when the adapter answers | a 200 answer becomes 500 (B24, `lifecycle.test.ts`) | - |
+| errors | a thrown `null` / `undefined` | E2 | - | carrier error | Elysia crashes (B7, B42, `errors.test.ts`) | - |
+| errors | invalid JSON | E2 | `ParseError` (B34) | `HttpException(400)` | - | - |
+| exceptions | `@NotFound` / `onNotFound` | E2 | `NOT_FOUND` in `onError` (B6, B23) | `{ path, method }`, decline and throw -> default 404 | - | - |
+| validation | contract schemas | E2 | the route's `{ body, query, params, headers }` take Standard Schema (B35) | a delegating wrapper keeps the issue list; `ValidatedInput` filled from the validated values | `.all` re-validates and lists nothing for async schemas (`validation.test.ts`) | - |
+| validation | contract body rules | E2 | Elysia's parser (B34) | `derive` hook for 415; `parse` hook for `+json` | a parse-hook error becomes `ParseError` (`validation.test.ts`) | - |
+| validation | validation order | red | headers -> params -> query -> body (B35) | - | `validation.test.ts` | validate the contract outside Elysia |
+| static | HTML routes | E1 | `app.get(path, bundle)` registered before any pipeline hook | boot-time collision check | - | - |
+| static | the trailing-slash spelling of a page | red | the bundle is native only on its exact path (B30) | - | `html.test.ts` | a handler that reads the bundle |
 
 ## Elysia configuration deviations
 
@@ -19,9 +40,15 @@ calls, `red` when only E3 would reach it), the Elysia mechanism, the glue, why E
 | --- | --- | --- | --- |
 | `handler.standardHostname` | `false` | the default answers NOT_FOUND for every fetch-routed request whose `Host` is shorter than four characters | B26, `test/unit/elysia/routing.test.ts` |
 
+No other deviation: `aot`, `precompile`, `systemRouter`, `nativeStaticResponse`, `strictPath`, `normalize` and the
+listen defaults are untouched.
+
 ## Planner facts corrected by measurement
 
 | Fact | Plan said | Measured on Elysia 1.4.32 / Bun 1.4.4 | Test |
 | --- | --- | --- | --- |
 | B25 | jar cookies are dropped when the returned `Response` carries its own `Set-Cookie` | they are appended after the `Response`'s own (`own=1`, `jar=jar; Path=/`) | `test/unit/elysia/lifecycle.test.ts` |
 | B42 | measurable as an HTTP answer | true in a plain process; under `bun test` the uncaught server error is reported to the runner as a test failure, so the fact is measured through a subprocess fixture | `test/unit/elysia/errors.test.ts` |
+| B33 | `.remove()` writes `Max-Age=0; Path=/; Expires=<epoch>` | only for a cookie the request carried; for an absent one it writes nothing, so `deleteCookie` sets the expiry through the jar | `test/unit/elysia/input.test.ts` |
+| B35 | `ValidationError.all` lists every issue | it calls `validate` a second time; for an async schema it lists nothing | `test/unit/elysia/validation.test.ts` |
+| - | (not in the plan) a served Bun `Request`'s `blob()` keeps the content type | its `type` is empty, also on a clone | `test/unit/context/context.test.ts` |

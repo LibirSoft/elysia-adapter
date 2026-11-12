@@ -24,6 +24,7 @@ export interface RequestState {
   body?: unknown;
   retained?: Request;
   redirected?: Response;
+  streamed?: Response;
   ip?: string | null;
 }
 

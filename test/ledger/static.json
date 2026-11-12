@@ -1,7 +1,24 @@
 {
-  "pass": ["P1.static.020", "P1.static.023"],
+  "pass": ["P1.static.020", "P1.static.023", "P1.static.024"],
   "skip": {},
-  "red": {},
+  "red": {
+    "P1.static.021": {
+      "class": "OVERSPEC",
+      "level": "E1",
+      "reason": "Elysia serves an HTML bundle natively only on the exact path registered with app.get; the trailing-slash spelling reaches Elysia's own router, which answers 200 {} as JSON, and registering /path/ separately overwrites the bundle (B30). registerHTMLRoute documents no trailing-slash rule; serving the bundle from a handler of our own is E3",
+      "evidence": "test/unit/elysia/html.test.ts",
+      "finding": "SE-static-01",
+      "symptom": "assertion"
+    },
+    "P1.static.022": {
+      "class": "OVERSPEC",
+      "level": "E1",
+      "reason": "the inherited @Page answers under the subclass prefix; the scenario then requests its trailing-slash spelling, the cause of P1.static.021 (B30)",
+      "evidence": "test/unit/elysia/html.test.ts",
+      "finding": "SE-static-01",
+      "symptom": "cascade"
+    }
+  },
   "pending": {
     "P1.static.001": "WP-09",
     "P1.static.002": "WP-09",
@@ -18,9 +35,6 @@
     "P1.static.014": "WP-09",
     "P1.static.015": "WP-09",
     "P1.static.016": "WP-09",
-    "P1.static.017": "WP-09",
-    "P1.static.021": "WP-07",
-    "P1.static.022": "WP-07",
-    "P1.static.024": "WP-07"
+    "P1.static.017": "WP-09"
   }
 }

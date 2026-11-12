@@ -1,6 +1,6 @@
 # Suite evaluation: `@asenajs/adapter-conformance` against an Elysia-first adapter
 
-Status: **stage 1 (walking skeleton)**. Sections marked _open_ are filled by later stages.
+Status: **stage 2 (HTTP contract core)**. Sections marked _open_ are filled by later stages.
 
 ## 1. Setup under test
 
@@ -65,28 +65,83 @@ Every fail is `pending` in the ledger under the work order that owns it; none is
 | WP-03 context surface | `b6b5e61` | 256 | 83 | 158 | 15 | 2 | 2.8 s |
 | WP-04 middleware bridge | `e21447d` | 256 | 98 | 143 | 15 | 2 | 2.8 s |
 | WP-05 errors and not-found | `52eea18` | 256 | 145 | 96 | 15 | 0 | 2.9 s |
-| WP-06 route context contracts | WP-06 commit | 256 | 161 | 80 | 15 | 0 | 2.9 s |
+| WP-06 route context contracts | `3e9d762` | 256 | 161 | 80 | 15 | 0 | 2.9 s |
+| WP-07 lifecycle, HTML routes, seams | WP-07 commit | 256 | 162 | 79 | 15 | 0 | 2.9 s |
 
-"Bun errors" are the "Unhandled error between tests" Bun reports; both come from `P1.exceptions.033.null` /
-`.undefined` (see section 5).
+"Bun errors" are the "Unhandled error between tests" Bun reports; both came from `P1.exceptions.033.null` /
+`.undefined` (see section 5) and disappeared with the nullish-throw carrier of WP-05.
+
+### After stage 2
+
+The 170 ids stage 2 owns are each `pass` (162) or `red` (8); none is `pending`. The other 71 failing ids are
+`pending` under WP-09 (16), WP-10 (18), WP-11 (25), WP-12 (11) and WP-13 (1).
+
+| Area | Registered | Pass | Skip | Red | Pending |
+| --- | --- | --- | --- | --- | --- |
+| resolution | 5 | 5 | 0 | 0 | 0 |
+| smoke | 4 | 2 | 1 | 0 | 1 |
+| routing | 26 | 25 | 0 | 1 | 0 |
+| errors | 16 | 15 | 1 | 0 | 0 |
+| exceptions | 39 | 38 | 1 | 0 | 0 |
+| context | 31 | 28 | 0 | 3 | 0 |
+| middleware | 12 | 11 | 1 | 0 | 0 |
+| validation | 22 | 10 | 10 | 2 | 0 |
+| streaming | 18 | 0 | 0 | 0 | 18 |
+| static | 21 | 3 | 0 | 2 | 16 |
+| websocket | 24 | 0 | 0 | 0 | 24 |
+| lifecycle | 17 | 17 | 0 | 0 | 0 |
+| harness | 10 | 8 | 1 | 0 | 1 |
+| builtins | 11 | 0 | 0 | 0 | 11 |
+| **total** | **256** | **162** | **15** | **8** | **71** |
 
 ### Red by class, ladder distribution, first-attempt failures
 
-_Open (stage 2 onwards)._
+Red by class after stage 2: `OVERSPEC` 5 (`context.008`, `validation.025`, `.031`, `static.021`, `.022`),
+`ELYSIA-LIMIT` 3 (`routing.012`, `context.011`, `.012`). Root causes: 5 (B27, B31, B34, B35, B30) for 8 reds.
+
+Ladder: every stage 2 first failure was identified at L1 from the printed message, twice with a debug print in the
+adapter's own glue (`SE-errors-01`) and once with a look at core's source (`SE-exceptions-01`). The scenario and fixture
+sources of each area were read before implementing it (L4, logged per area); the hono adapter's source was read once,
+for the meaning of `override: true` (L5, `middleware.md`).
+
+Scenarios that failed after the first honest implementation of their behaviour: `context.003` (Bun's empty Blob
+type), every answering errors / exceptions scenario plus `smoke.003` (one cause: an optional logger method called
+unguarded), `exceptions.026` (the adapter logged at debug as well as core).
 
 ## 3. Red-scenario table
 
-_Open: no scenario is classified `red` yet._
+| Id | Class | Level | Elysia behaviour | Failure output (trimmed) | Symptom | Duration | Ladder | Output identifies the divergence? | Fails in the right place? |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `P1.routing.012` | ELYSIA-LIMIT | E1 | `%2F` kept encoded in params (B27) | `- "id": "a/b"` / `+ "id": "a%2Fb"` | assertion | 3 ms | L1 | yes at L1 | the assertion that names the behaviour |
+| `P1.context.008` | OVERSPEC | E1 | whitespace-only JSON is a `ParseError` (B34) | `"json, whitespace only"`, `- 200 {first: {}, second: {}}` / `+ 400 "Bad Request"` | assertion | 5 ms | L1 | yes at L1 (the case label names the input) | the assertion that names the behaviour |
+| `P1.context.011` | ELYSIA-LIMIT | E1 | repeated query key keeps the last value (B31) | `color: [ - "red", "blue" ]` | assertion | 3 ms | L1 | yes at L1 | yes |
+| `P1.context.012` | ELYSIA-LIMIT | E1 | same as `.011` | `- color: ["red", "blue"]` / `+ color: "blue"` | assertion | 3 ms | L1 | yes at L1 | yes |
+| `P1.validation.025` | OVERSPEC | E1 | validation order headers -> params -> query -> body (B35) | `path: "/contract/order/x"`, `- target: "body"` / `+ target: "headers"` | assertion | 16 ms | L1 | only with the scenario title (the diff shows a target, not an order) | yes |
+| `P1.validation.031` | OVERSPEC | E1 | same as `.025` | `"middleware",` `- "body",` `"query",` `+ "body",` | assertion | 5 ms | L1 | yes at L1 | yes, after the transform checks passed |
+| `P1.static.021` | OVERSPEC | E1 | an HTML bundle is native only on its exact path (B30) | `Expected to contain: "<h1>Asena Test</h1>"` / `Received: "{}"` | assertion | 13 ms | L1 | only with B30 (`{}` does not say "JSON from the router") | yes |
+| `P1.static.022` | OVERSPEC | E1 | same as `.021` | the same, for `/ui-inherited/home/` | cascade | 5 ms | L1 | only with B30 | no: the scenario is about inheritance, it fails on `.021`'s cause |
 
 ## 4. Cascade analysis
 
-_Open._
+After stage 2: 8 reds from 5 root causes.
+
+| Root cause | Reds | Unverified after the first failing `expect` |
+| --- | --- | --- |
+| B31 query keeps the last value | `context.011`, `.012` | nothing (each asserts one shape) |
+| B34 whitespace JSON | `context.008` | nothing: the case table is compared as a whole, so the other four empty-body cases are checked in the same assertion and pass |
+| B27 `%2F` in params | `routing.012` | nothing (the `%2F` case is last) |
+| B35 validation order | `validation.025`, `.031` | `.025`: the remaining six order cases and `calls.handler`; `.031`: `middlewareSaw` (the contract's "input throws before validation") |
+| B30 trailing-slash HTML | `static.021`, `.022` | `.022`: nothing further (the slash spelling is the last loop iteration) |
+
+The rest of section 4 is _open_ until stage 8.
 
 ## 5. Run robustness
 
-Observations from the stage 1 runs, to be completed:
+Observations from the stage 1 and 2 runs, to be completed:
 
-- A thrown `null` / `undefined` crashes Elysia's own error path (`TypeError: null is not an object (evaluating
+- Since WP-05 no scenario crashes the run: the nullish throws are carried past Elysia, and the wall time stays at
+  about 2.9 s for 256 scenarios.
+- In stage 1, a thrown `null` / `undefined` crashed Elysia's own error path (`TypeError: null is not an object (evaluating
   'error.code')`). Under `bun test` the server-side crash is reported as "Unhandled error between tests" and attributed
   to the running scenario, so the junit report shows `P1.exceptions.033.null` / `.undefined` as failures carrying that
   `TypeError`; the junit header carries no separate error count. The run itself completes.
@@ -102,6 +157,22 @@ Observations from the stage 1 runs, to be completed:
 | --- | --- | --- | --- |
 | SE-setup-01 | DOC | setup | the README's install line cannot work: the package is not on npm |
 | SE-setup-02 | DOC | setup | the flags table says "core 0.12" while the peer range is `^0.13.0` |
+| SE-context-01 | OVERSPEC | context | `.008` requires `{}` for a whitespace-only JSON body; no contract line states it |
+| SE-context-02 | ELYSIA-LIMIT | context | repeated query keys keep only the last value |
+| SE-routing-01 | ELYSIA-LIMIT | routing | `%2F` stays encoded in a path parameter; `%2541` is unprobed |
+| SE-middleware-01 | GAP | middleware | a middleware that neither calls `next()` nor answers has no scenario |
+| SE-middleware-02 | GAP | middleware | `override: true` has no scenario (C11) |
+| SE-errors-01 | MESSAGE | errors | an exception inside the adapter's error glue shows only as a wrong status |
+| SE-errors-02 | GAP | errors | no error handler answers 200, so B24 goes unnoticed (C8) |
+| SE-exceptions-01 | DOC | exceptions | "core logs a `@Catch` answer at debug, the adapter must not" is stated nowhere |
+| SE-exceptions-02 | note | exceptions | the nullish-throw scenarios fail readably (C9) |
+| SE-validation-01 | OVERSPEC | validation | the contract validation order is fixed only by core's implementation |
+| SE-validation-02 | GAP | validation | no scenario sends several issues, a numeric index or a dotted key |
+| SE-static-01 | OVERSPEC | static | a `@Page`'s trailing-slash spelling is required but not documented |
+| SE-static-02 | OVERSPEC | static | `.024` matches the first-party error text (C6) |
+| SE-lifecycle-01 | GAP | lifecycle | a second app on a taken port is untested (B19) |
+| SE-lifecycle-02 | GAP | lifecycle | process listener leaks across restarts are untested (B16) |
+| SE-harness-01 | WRONG-REASON (hypothesis) | harness | eight harness scenarios passed on the bare skeleton |
 
 ## 7. Mutation probes and coverage by conformance
 

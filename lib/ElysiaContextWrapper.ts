@@ -1,8 +1,16 @@
-import type { AsenaContext, CookieExtra, InputMap, InputTarget, SendOptions } from '@asenajs/asena/adapter';
+import type {
+  AsenaContext,
+  AsenaSSEStreamWriter,
+  AsenaStreamWriter,
+  CookieExtra,
+  InputMap,
+  InputTarget,
+  SendOptions,
+} from '@asenajs/asena/adapter';
 import type { Context as ElysiaContext } from 'elysia';
 import { signCookie, unsignCookie } from 'elysia/utils';
 import { stateOf, type RequestState } from './pipeline/state';
-import { notImplemented } from './utils/notImplemented';
+import { createStream, type StreamCallback, type StreamErrorCallback } from './stream';
 
 type Jar = Record<string, { value: unknown; set(options: Record<string, unknown>): unknown }>;
 
@@ -190,16 +198,25 @@ export class ElysiaContextWrapper<I extends InputMap = Record<never, never>> imp
     headers[name] = current === undefined ? value : `${current}, ${value}`;
   }
 
-  public stream(): Response {
-    return notImplemented('AsenaContext.stream', 'WP-10');
+  public stream(
+    callback: StreamCallback<AsenaStreamWriter>,
+    onError?: StreamErrorCallback<AsenaStreamWriter>,
+  ): Response {
+    return createStream('stream', callback, onError, { request: this.req });
   }
 
-  public streamSSE(): Response {
-    return notImplemented('AsenaContext.streamSSE', 'WP-10');
+  public streamSSE(
+    callback: StreamCallback<AsenaSSEStreamWriter>,
+    onError?: StreamErrorCallback<AsenaSSEStreamWriter>,
+  ): Response {
+    return createStream('sse', callback, onError, { request: this.req });
   }
 
-  public streamText(): Response {
-    return notImplemented('AsenaContext.streamText', 'WP-10');
+  public streamText(
+    callback: StreamCallback<AsenaStreamWriter>,
+    onError?: StreamErrorCallback<AsenaStreamWriter>,
+  ): Response {
+    return createStream('text', callback, onError, { request: this.req });
   }
 
   public html(data: string): Response {
