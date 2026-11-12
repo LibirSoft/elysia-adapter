@@ -1,9 +1,11 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
 import type { BaseStaticServeParams } from '@asenajs/asena/adapter';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { middleware, recordingLogger, route, startAdapter, stopAdapters, type Started } from '../support/adapter';
+import { type RawResponse, rawGet as rawGetPort } from '../support/rawGet';
 
 let base: string;
 let root: string;
@@ -21,9 +23,14 @@ beforeAll(() => {
   writeFileSync(join(base, 'public-private', 'credentials.txt'), 'CREDENTIALS');
   symlinkSync(join(base, 'secret.txt'), join(root, 'escape.txt'));
   symlinkSync(join(root, 'hello.txt'), join(root, 'alias.txt'));
+  writeFileSync(join(root, 'locked.txt'), 'LOCKED');
+  chmodSync(join(root, 'locked.txt'), 0o000);
 });
 
-afterAll(() => rmSync(base, { recursive: true, force: true }));
+afterAll(() => {
+  chmodSync(join(root, 'locked.txt'), 0o644);
+  rmSync(base, { recursive: true, force: true });
+});
 
 afterEach(stopAdapters);
 
@@ -91,35 +98,8 @@ async function startStatic(
   });
 }
 
-async function rawGet(app: Started, target: string): Promise<{ status: number; body: string }> {
-  const port = Number(new URL(app.url('/')).port);
-  const chunks: Buffer[] = [];
-
-  await new Promise<void>((resolve, reject) => {
-    Bun.connect({
-      hostname: '127.0.0.1',
-      port,
-      socket: {
-        open(socket) {
-          socket.write(`GET ${target} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`);
-        },
-        data(_socket, data) {
-          chunks.push(Buffer.from(data));
-        },
-        close() {
-          resolve();
-        },
-        error(_socket, error) {
-          reject(error);
-        },
-      },
-    }).catch(reject);
-  });
-
-  const raw = Buffer.concat(chunks).toString();
-  const split = raw.indexOf('\r\n\r\n');
-
-  return { status: Number(raw.split(' ')[1]), body: split === -1 ? '' : raw.slice(split + 4) };
+function rawGet(app: Started, target: string): Promise<RawResponse> {
+  return rawGetPort(Number(new URL(app.url('/')).port), target);
 }
 
 describe('static files', () => {
@@ -333,6 +313,53 @@ describe('static files', () => {
 
     expect(response.status).toBe(404);
     expect(seen).toEqual([['/static/*', 404]]);
+  });
+
+  it('answers a file it cannot read with 403 through the error chain, never a reset or Bun’s page (B38)', async () => {
+    const { logger, entries } = recordingLogger();
+    const probe = newProbe();
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(
+        route('GET', '/static/*', (context) => context.send('never'), { staticServe: serveParams(probe) }),
+      );
+    }, logger);
+
+    const response = await rawGet(app, '/static/locked.txt');
+
+    expect([response.status, response.body]).toEqual([403, 'Forbidden']);
+    expect(entries.map((entry) => [entry.level, entry.message])).toEqual([['warn', 'ElysiaAdapter: request failed']]);
+    expect(probe.found).toEqual([]);
+  });
+
+  it('runs rewriteRequestPath, onFound and onNotFound inside the AsyncLocalStorage store entered around next()', async () => {
+    const storage = new AsyncLocalStorage<string>();
+    const stores: [string, string | undefined][] = [];
+    const record = (hook: string): void => void stores.push([hook, storage.getStore()]);
+    const app = await startStatic(
+      newProbe(),
+      {
+        rewriteRequestPath: (path) => {
+          record('rewrite');
+
+          return path.slice('/static'.length);
+        },
+        onFound: { handler: () => record('found'), override: false },
+        onNotFound: { handler: () => record('notFound'), override: false },
+      },
+      '/static/*',
+      (adapter) => {
+        adapter.use(middleware(async (_context, next) => void (await storage.run('S', next))));
+      },
+    );
+
+    expect((await app.fetch('/static/hello.txt')).status).toBe(200);
+    expect((await app.fetch('/static/missing.txt')).status).toBe(404);
+    expect(stores).toEqual([
+      ['rewrite', 'S'],
+      ['found', 'S'],
+      ['rewrite', 'S'],
+      ['notFound', 'S'],
+    ]);
   });
 
   it('a throwing rewriteRequestPath travels the error path', async () => {

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Elysia, file, NotFoundError } from 'elysia';
+import { rawGet } from '../support/rawGet';
 import { listen, stopAll, urlOf } from './helpers';
 
 let dir: string;
@@ -16,36 +17,6 @@ beforeAll(() => {
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 afterEach(stopAll);
-
-async function rawGet(port: number, target: string): Promise<{ status: number; head: string; body: string }> {
-  const chunks: Buffer[] = [];
-
-  await new Promise<void>((resolve, reject) => {
-    Bun.connect({
-      hostname: '127.0.0.1',
-      port,
-      socket: {
-        open(socket) {
-          socket.write(`GET ${target} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`);
-        },
-        data(_socket, data) {
-          chunks.push(Buffer.from(data));
-        },
-        close() {
-          resolve();
-        },
-        error(_socket, error) {
-          reject(error);
-        },
-      },
-    }).catch(reject);
-  });
-
-  const raw = Buffer.concat(chunks).toString();
-  const split = raw.indexOf('\r\n\r\n');
-
-  return { status: Number(raw.split(' ')[1]), head: raw.slice(0, split), body: raw.slice(split + 4) };
-}
 
 describe('Elysia 1.4.32 files and static paths', () => {
   it('[B38] file(path) is served with the type of its extension; no extension is application/octet-stream', async () => {

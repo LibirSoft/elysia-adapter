@@ -5,11 +5,13 @@ import {
   ForbiddenException,
 } from '@asenajs/asena/adapter';
 import { type Context as ElysiaContext, file, NotFoundError } from 'elysia';
-import { realpath, stat } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, realpath, stat } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import type { Context } from '../defaults/Context';
 import { carried } from '../errors';
 import type { FeatureDeps } from '../pipeline/deps';
+import { stateOf } from '../pipeline/state';
 import type { StaticServeExtras } from '../types/StaticServeExtras';
 
 export type StaticHandlerGlue = (context: ElysiaContext) => unknown;
@@ -55,7 +57,12 @@ export function createStaticHandler(
     await hook.handler(path, hook.override ? (context as never) : deps.wrapperOf(context));
   };
 
-  return (context) => carried(() => serve(context));
+  return (context) =>
+    carried(() => {
+      const { run } = stateOf(context);
+
+      return run ? run(() => serve(context)) : serve(context);
+    });
 
   async function serve(context: ElysiaContext): Promise<unknown> {
     const decoded = decodeOnce(context.path);
@@ -76,6 +83,9 @@ export function createStaticHandler(
       throw new NotFoundError();
     }
 
+    await access(target, constants.R_OK).catch(() => {
+      throw new ForbiddenException();
+    });
     await callHook(params.onFound, target, context);
 
     return file(target);
