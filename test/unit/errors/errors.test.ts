@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import { HttpException } from '@asenajs/asena/adapter';
-import { InvalidCookieSignature, status } from 'elysia';
+import { InvalidCookieSignature, NotFoundError, status } from 'elysia';
 import type { ElysiaContextWrapper } from '../../../lib/ElysiaContextWrapper';
 import { middleware, recordingLogger, route, startAdapter, stopAdapters } from '../support/adapter';
 
@@ -269,6 +269,58 @@ describe('the error glue', () => {
     const cookie = await app.fetch('/cookie');
 
     expect([cookie.status, await cookie.json()]).toEqual([500, { error: 'Internal Server Error' }]);
+  });
+
+  it('runs the global middlewares around the 400 for a malformed JSON body, which fails before any derive (B34)', async () => {
+    const seen: unknown[] = [];
+    const app = await startAdapter((adapter) => {
+      adapter.use(
+        middleware(async (ctx: ElysiaContextWrapper, next) => {
+          seen.push('in');
+          await next();
+          seen.push(ctx.res.status);
+        }),
+      );
+      adapter.registerRoute(route('POST', '/plain', (ctx) => ctx.send('ignored the body')));
+    });
+    const response = await app.fetch('/plain', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{bad',
+    });
+
+    expect(response.status).toBe(400);
+    expect(seen).toEqual(['in', 400]);
+  });
+
+  it('answers a NotFoundError thrown on a matched route through the not-found handler, without a second global run', async () => {
+    let globalRuns = 0;
+    const reported: unknown[] = [];
+    const app = await startAdapter((adapter) => {
+      adapter.use(
+        middleware(async (_ctx, next) => {
+          globalRuns++;
+          await next();
+        }),
+      );
+      adapter.registerRoute(
+        route(
+          'GET',
+          '/nf/:id',
+          thrower(() => new NotFoundError()),
+        ),
+      );
+      adapter.onNotFound((ctx: ElysiaContextWrapper, info) => {
+        reported.push(ctx.routePattern, info);
+
+        return new Response('custom miss', { status: 404 });
+      });
+    });
+    const response = await app.fetch('/nf/1');
+
+    expect([response.status, await response.text()]).toEqual([404, 'custom miss']);
+    expect(reported).toEqual(['/nf/:id', { path: '/nf/1', method: 'GET' }]);
+    expect(globalRuns).toBe(1);
   });
 
   it('gives a global middleware on an unmatched path no cookie jar: getCookie reads false, setCookie throws, getBody is {}', async () => {

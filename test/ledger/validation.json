@@ -25,15 +25,15 @@
   },
   "red": {
     "P1.validation.025": {
-      "class": "OVERSPEC",
+      "class": "ELYSIA-LIMIT",
       "level": "E1",
-      "reason": "Elysia validates headers -> params -> query -> body (B35); the body -> query -> params -> headers order exists only in core's prepareContextValidation (INPUT_TARGETS), no contract doc or README line states it, and reordering means calling the schemas outside Elysia (E3)",
+      "reason": "Elysia validates headers -> params -> query -> body (B35); asena.sh documents body/form -> query -> params -> headers (concepts/validation.md), and reordering means calling the schemas outside Elysia (E3)",
       "evidence": "test/unit/elysia/validation.test.ts",
       "finding": "SE-validation-01",
       "symptom": "assertion"
     },
     "P1.validation.031": {
-      "class": "OVERSPEC",
+      "class": "ELYSIA-LIMIT",
       "level": "E1",
       "reason": "the transformed input and the middleware-before-validation order pass; the scenario then asserts that body is validated before query, the same order as P1.validation.025 (B35)",
       "evidence": "test/unit/elysia/validation.test.ts",

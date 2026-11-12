@@ -96,8 +96,8 @@ The 170 ids stage 2 owns are each `pass` (162) or `red` (8); none is `pending`. 
 
 ### Red by class, ladder distribution, first-attempt failures
 
-Red by class after stage 2: `OVERSPEC` 5 (`context.008`, `validation.025`, `.031`, `static.021`, `.022`),
-`ELYSIA-LIMIT` 3 (`routing.012`, `context.011`, `.012`). Root causes: 5 (B27, B31, B34, B35, B30) for 8 reds.
+Red by class after stage 2: `OVERSPEC` 3 (`context.008`, `static.021`, `.022`), `ELYSIA-LIMIT` 5 (`routing.012`,
+`context.011`, `.012`, `validation.025`, `.031`). Root causes: 5 (B27, B31, B34, B35, B30) for 8 reds.
 
 Ladder: every stage 2 first failure was identified at L1 from the printed message, twice with a debug print in the
 adapter's own glue (`SE-errors-01`) and once with a look at core's source (`SE-exceptions-01`). The scenario and fixture
@@ -116,8 +116,8 @@ unguarded), `exceptions.026` (the adapter logged at debug as well as core).
 | `P1.context.008` | OVERSPEC | E1 | whitespace-only JSON is a `ParseError` (B34) | `"json, whitespace only"`, `- 200 {first: {}, second: {}}` / `+ 400 "Bad Request"` | assertion | 5 ms | L1 | yes at L1 (the case label names the input) | the assertion that names the behaviour |
 | `P1.context.011` | ELYSIA-LIMIT | E1 | repeated query key keeps the last value (B31) | `color: [ - "red", "blue" ]` | assertion | 3 ms | L1 | yes at L1 | yes |
 | `P1.context.012` | ELYSIA-LIMIT | E1 | same as `.011` | `- color: ["red", "blue"]` / `+ color: "blue"` | assertion | 3 ms | L1 | yes at L1 | yes |
-| `P1.validation.025` | OVERSPEC | E1 | validation order headers -> params -> query -> body (B35) | `path: "/contract/order/x"`, `- target: "body"` / `+ target: "headers"` | assertion | 16 ms | L1 | only with the scenario title (the diff shows a target, not an order) | yes |
-| `P1.validation.031` | OVERSPEC | E1 | same as `.025` | `"middleware",` `- "body",` `"query",` `+ "body",` | assertion | 5 ms | L1 | yes at L1 | yes, after the transform checks passed |
+| `P1.validation.025` | ELYSIA-LIMIT | E1 | validation order headers -> params -> query -> body (B35) | `path: "/contract/order/x"`, `- target: "body"` / `+ target: "headers"` | assertion | 16 ms | L1 | only with the scenario title (the diff shows a target, not an order) | yes |
+| `P1.validation.031` | ELYSIA-LIMIT | E1 | same as `.025` | `"middleware",` `- "body",` `"query",` `+ "body",` | assertion | 5 ms | L1 | yes at L1 | yes, after the transform checks passed |
 | `P1.static.021` | OVERSPEC | E1 | an HTML bundle is native only on its exact path (B30) | `Expected to contain: "<h1>Asena Test</h1>"` / `Received: "{}"` | assertion | 13 ms | L1 | only with B30 (`{}` does not say "JSON from the router") | yes |
 | `P1.static.022` | OVERSPEC | E1 | same as `.021` | the same, for `/ui-inherited/home/` | cascade | 5 ms | L1 | only with B30 | no: the scenario is about inheritance, it fails on `.021`'s cause |
 
@@ -166,8 +166,10 @@ Observations from the stage 1 and 2 runs, to be completed:
 | SE-errors-02 | GAP | errors | no error handler answers 200, so B24 goes unnoticed (C8) |
 | SE-exceptions-01 | DOC | exceptions | "core logs a `@Catch` answer at debug, the adapter must not" is stated nowhere |
 | SE-exceptions-02 | note | exceptions | the nullish-throw scenarios fail readably (C9) |
-| SE-validation-01 | OVERSPEC | validation | the contract validation order is fixed only by core's implementation |
+| SE-validation-01 | ELYSIA-LIMIT | validation | Elysia cannot validate in the documented body/form -> query -> params -> headers order |
 | SE-validation-02 | GAP | validation | no scenario sends several issues, a numeric index or a dotted key |
+| SE-validation-03 | GAP | validation | no scenario checks that `getBody()` / `getParseBody()` return the validated output |
+| SE-validation-04 | GAP | validation | the contract 415 rule is untested for an untyped or unparsed media type |
 | SE-static-01 | OVERSPEC | static | a `@Page`'s trailing-slash spelling is required but not documented |
 | SE-static-02 | OVERSPEC | static | `.024` matches the first-party error text (C6) |
 | SE-lifecycle-01 | GAP | lifecycle | a second app on a taken port is untested (B19) |

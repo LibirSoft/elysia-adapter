@@ -99,15 +99,25 @@ export async function parsePlusJson(context: ElysiaContext): Promise<unknown> {
   return text === '' ? undefined : JSON.parse(text);
 }
 
+async function hasUnparsedBody(context: ElysiaContext): Promise<boolean> {
+  const request = stateOf(context).retained ?? context.request;
+
+  if (request.body === null || request.bodyUsed) return false;
+
+  return (await request.clone().arrayBuffer()).byteLength > 0;
+}
+
 export function createBodyRules(contract: Readonly<RequestSchemas>) {
-  return (context: ElysiaContext): void => {
+  return async (context: ElysiaContext): Promise<void> => {
     const media = mediaTypeOf(context.request);
 
     if (contract.form && !FORM_MEDIA.has(media)) {
       throw new HttpException(415, 'Expected a form request body');
     }
 
-    if (contract.body && context.body !== undefined && !JSON_MEDIA.test(media)) {
+    if (!contract.body || JSON_MEDIA.test(media)) return;
+
+    if (context.body !== undefined || (await hasUnparsedBody(context))) {
       throw new HttpException(415, 'Expected a JSON request body');
     }
   };

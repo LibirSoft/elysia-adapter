@@ -77,6 +77,23 @@ describe('ElysiaAdapter lifecycle on listen() / stop()', () => {
     }
   });
 
+  it('binds the factory port: a port inside serveOptions never takes effect', async () => {
+    const configured = randomPort();
+    const adapter = quietAdapter();
+
+    adapter.setPort(0);
+    adapter.serveOptions(() => ({ serveOptions: { port: configured } }));
+
+    try {
+      const server = await adapter.start();
+
+      expect(server.port).not.toBe(configured);
+      expect(server.port).toBeGreaterThan(0);
+    } finally {
+      await adapter.stop();
+    }
+  });
+
   it('starts a second adapter on a taken port; reusePort: false from serveOptions brings the failure back (B19)', async () => {
     const port = randomPort();
     const first = quietAdapter();

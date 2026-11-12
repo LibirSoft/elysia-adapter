@@ -144,6 +144,41 @@ describe('route context contracts on Elysia schemas', () => {
     expect(await form.json()).toEqual({ input: { form: { f: 'ok' } } });
   });
 
+  it('answers 415 for a non-empty body Elysia left unparsed: no content type, or a media type it does not parse', async () => {
+    const seen = probe();
+    const passThrough = schema('body', (value) => ({ value }), seen);
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(contractRoute('POST', '/body', { body: passThrough }));
+    });
+    const post = (init: RequestInit) => app.fetch('/body', { method: 'POST', ...init });
+
+    expect((await post({ body: new Blob(['{"a":1}']) })).status).toBe(415);
+    expect((await post({ headers: { 'content-type': 'application/xml' }, body: '<a/>' })).status).toBe(415);
+    expect((await post({ headers: { 'content-type': 'application/xml' } })).status).toBe(200);
+    expect(seen.calls).toBe(1);
+  });
+
+  it('gives getBody() and getParseBody() the validated output, not the raw body', async () => {
+    const read = async (ctx: any) => ctx.send({ body: await ctx.getBody(), form: await ctx.getParseBody() });
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(contractRoute('POST', '/json', { body: object('body', ['name'], probe()) }, read));
+      adapter.registerRoute(contractRoute('POST', '/form', { form: object('form', ['name'], probe()) }, read));
+    });
+    const json = await app.fetch('/json', {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ name: 'ada', ownerId: 'attacker' }),
+    });
+    const form = await app.fetch('/form', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'name=ada&ownerId=attacker',
+    });
+
+    expect(((await json.json()) as { body: unknown }).body).toEqual({ name: 'ada' });
+    expect(((await form.json()) as { form: unknown }).form).toEqual({ name: 'ada' });
+  });
+
   it('names the form target when a form contract fails', async () => {
     const app = await startAdapter((adapter) => {
       adapter.registerRoute(contractRoute('POST', '/form', { form: object('form', ['f'], probe()) }));

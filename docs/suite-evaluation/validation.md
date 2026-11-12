@@ -18,11 +18,12 @@ Owner: stage 2 (WP-06, section "contract", `.020`-`.031`); stage 3 (WP-08, secti
 | --- | --- | --- | --- | --- | --- |
 | the contract's schemas validate the request | E2 | the route's `{ body, query, params, headers }` take Standard Schema objects; Elysia validates and replaces the context values (B35) | `body` and `form` both go to Elysia's `body`; each schema is handed over in a thin Standard Schema wrapper that delegates to it | - | - |
 | `ctx.input` | E2 | the values Elysia validated (`context.body` / `query` / `params` / `headers`) | the handler glue fills core's `ValidatedInput` from them and completes it; before that `input` throws, as core requires | - | - |
+| `getBody()` / `getParseBody()` on a contract route | E2 | the same validated values | both read core's `ValidatedInput` first (`body` / `form`), so the handler never sees the raw body the schema stripped | the raw snapshot is taken in the global `derive`, before Elysia validates | - |
 | `ContractValidationError(target, issues)` | E2 | Elysia's `ValidationError`: `.type` names the target, `.valueError` is the first raw issue (B35) | the wrapper remembers each failing issue list by its first issue, so the translator in the error glue recovers every issue with its raw path; `body` becomes `form` for a form contract | `.all` runs `validate` a second time and, for an async schema, lists nothing (`test/unit/elysia/validation.test.ts`) | calling the schema's `validate` again to read the issues |
-| the contract's body rules | E2 | Elysia's parser (B34) | a `derive` hook on contract routes, after the route's middlewares: 415 for a body schema with a non-JSON media type, 415 for a form schema with a non-form media type; a route-local `parse` hook parses `application/*+json`, which Elysia leaves unread; an empty body stays `undefined` | an error thrown in a `parse` hook reaches `onError` as `ParseError` (B34, `validation.test.ts`), so the 415 cannot be raised at the parse stage | - |
+| the contract's body rules | E2 | Elysia's parser (B34) | a `derive` hook on contract routes, after the route's middlewares: 415 for a body schema with a non-JSON media type, including a non-empty body Elysia left unparsed (no content type, or one it does not parse; read from a clone of the request), 415 for a form schema with a non-form media type; a route-local `parse` hook parses `application/*+json`, which Elysia leaves unread; an empty body stays `undefined` | an error thrown in a `parse` hook reaches `onError` as `ParseError` (B34, `validation.test.ts`), so the 415 cannot be raised at the parse stage | - |
 | invalid JSON | E2 | `ParseError` (B34) | `HttpException(400)` in the error glue | - | - |
 | boot-time checks | E1 | - | `registerRoute` runs core's `assertRouteContract` and `assertContextAdapter(contextClass, 'elysia-adapter')` | - | - |
-| the validation order body -> query -> params -> headers | red | Elysia validates headers -> params -> query -> body (B35) | - | `validation.test.ts` (B35) | validate the contract in the adapter's own order with `prepareContextValidation`, outside Elysia |
+| the documented validation order body/form -> query -> params -> headers | red | Elysia validates headers -> params -> query -> body (B35) | - | `validation.test.ts` (B35) | validate the contract in the adapter's own order with `prepareContextValidation`, outside Elysia |
 
 ### First-failure log
 
@@ -37,17 +38,20 @@ global middleware must see `input` throw (`.031`).
 
 ### Findings
 
-#### SE-validation-01 (OVERSPEC)
+#### SE-validation-01 (ELYSIA-LIMIT)
 
-- Observation: `P1.validation.025` pins body -> query -> params -> headers, and `.031` re-asserts body before query.
-  Only core's `prepareContextValidation` fixes that order; the `RequestContract` doc comments and the README do not
-  state it. A framework that validates in its own order (Elysia: headers, params, query, body) can satisfy every
-  other contract rule and still fail both.
+- Observation: `P1.validation.025` pins body/form -> query -> params -> headers, and `.031` re-asserts body before
+  query. The order is documented behaviour: asena.sh states "Targets are validated in the order `body`/`form`,
+  `query`, `params`, `headers`. Validation stops at the first target that fails." and "This order is the same on both
+  adapters" (`Website/docs/concepts/validation.md:709`, `:747`). Elysia validates headers, params, query, body (B35),
+  and running the schemas in the documented order means calling them outside Elysia (E3), so both scenarios stay red.
 - Evidence: `test/unit/elysia/validation.test.ts` ("[B35] validates headers -> params -> query -> body");
-  `dist/areas/validation/scenarios.js:517` and `:579`.
-- Why it matters: the order is only observable when two targets fail at once, which the contract describes nowhere.
-- Proposed change: either document the order in `RequestContract.ts` (then this becomes ELYSIA-LIMIT), or reduce
-  `.025` to "the reported target is one of the failing targets" and drop the order from `.031`.
+  `dist/areas/validation/scenarios.js:517` and `:579`; `Website/docs/concepts/validation.md:709`, `:747`.
+- Why it matters: the scenarios are right to assert the order. What an adapter author is missing is the statement in
+  the references they read: the `RequestContract` doc comments and the conformance README do not mention it, so the
+  order is only discovered when two targets fail at once.
+- Proposed change: keep both assertions; state the order in `RequestContract.ts` (`RequestSchemas`) and in the
+  conformance README's validation section, with a link to the user documentation.
 - Status: confirmed.
 
 #### SE-validation-02 (GAP)
@@ -56,6 +60,28 @@ global middleware must see `input` throw (`.031`).
   `.all` (dot-joined paths, a second `validate` call) or only `.valueError` (the first issue) would pass `.021`.
 - Evidence: `test/unit/contract/contract.test.ts` ("keeps every issue with its raw path").
 - Proposed change: extend `.021` with a schema that reports two issues, one at `['list', 0]` and one at `['x.y']`.
+- Status: confirmed.
+
+#### SE-validation-03 (GAP)
+
+- Observation: no scenario checks that `getBody()` / `getParseBody()` return the contract's validated output rather
+  than the raw body. This adapter's first contract implementation returned the raw body (fields the schema stripped,
+  such as `ownerId`, reached the handler) and passed every contract scenario; `P1.validation.010`, the only scenario
+  near it, is zod-gated and covers the legacy validator. The user documentation ("What the Handler Sees") promises the
+  validated output, and `updateById(id, await ctx.getBody())` is the mass-assignment sink it warns about.
+- Evidence: `test/unit/contract/contract.test.ts` ("gives getBody() and getParseBody() the validated output").
+- Proposed change: a contract scenario whose body and form schemas drop a key, asserting that `getBody()` and
+  `getParseBody()` equal `ctx.input.body` / `ctx.input.form`.
+- Status: confirmed.
+
+#### SE-validation-04 (GAP)
+
+- Observation: the 415 rule is only exercised with media types the framework parses. A body with no content type, or
+  with a media type the framework leaves unread (`application/xml`), passed this adapter's first implementation as an
+  absent body: the schema validated `undefined` and a pass-through schema answered 200.
+- Evidence: `test/unit/contract/contract.test.ts` ("answers 415 for a non-empty body Elysia left unparsed").
+- Proposed change: extend the contract body-rule scenario with an untyped body and an `application/xml` body, both
+  expecting 415.
 - Status: confirmed.
 
 ## Legacy

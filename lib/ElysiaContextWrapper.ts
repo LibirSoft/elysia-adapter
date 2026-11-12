@@ -92,10 +92,14 @@ export class ElysiaContextWrapper<I extends InputMap = Record<never, never>> imp
   }
 
   public async getBody<U>(): Promise<U> {
+    if (this._state.input.has('body')) return this._state.input.get('body') as U;
+
     return (this.parsedBody() ?? {}) as U;
   }
 
   public async getParseBody(): Promise<any> {
+    if (this._state.input.has('form')) return this._state.input.get('form');
+
     return this.parsedBody() ?? {};
   }
 

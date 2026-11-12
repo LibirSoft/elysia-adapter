@@ -246,8 +246,8 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
       this.wsAdapter.mount(app, this.websocketRoutes, deps);
     }
 
-    const { hostname, port, ...serveOptions } = resolved?.serveOptions ?? {};
-    const address = options?.unix ? { unix: options.unix } : { hostname, port: port ?? this.port };
+    const { hostname, port: _ignoredPort, ...serveOptions } = resolved?.serveOptions ?? {};
+    const address = options?.unix ? { unix: options.unix } : { hostname, port: this.port };
 
     app.listen({
       ...serveOptions,
@@ -279,6 +279,7 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
         })
       : undefined;
     const plugin = new Elysia();
+    const entry = { contextClass: route.contextClass, contract };
 
     if (contract) plugin.onParse(parsePlusJson);
 
@@ -286,14 +287,21 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
 
     if (contract) plugin.derive(createBodyRules(contract));
     if (legacy?.perRequest) plugin.derive(legacy.perRequest as never);
-    if (legacy) translators.push((error, context) => legacy.translate(error, context));
+
+    if (legacy) {
+      translators.push((error, context) =>
+        routes.find(context.request.method, (context as { route?: string }).route) === entry
+          ? legacy.translate(error, context)
+          : error,
+      );
+    }
 
     const handler = route.staticServe
       ? createStaticHandler(route.staticServe, deps)
       : createHandlerGlue(route.handler, routes, contract);
     const schemas = contract ? contractRouteSchemas(contract) : (legacy?.schemas ?? {});
 
-    routes.add(method, path, { contextClass: route.contextClass, contract });
+    routes.add(method, path, entry);
     app.use(plugin.route(method, path, handler as never, schemas as never));
   }
 }

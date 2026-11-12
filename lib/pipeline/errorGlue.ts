@@ -1,6 +1,6 @@
 import { type ErrorHandler, HttpException, isHttpException, type NotFoundHandler } from '@asenajs/asena/adapter';
 import type { ServerLogger } from '@asenajs/asena/logger';
-import { type Context as ElysiaContext, ParseError } from 'elysia';
+import { type Context as ElysiaContext, NotFoundError, ParseError } from 'elysia';
 import { uncarry } from '../errors';
 import { driveGlobals, type GlobalMiddleware, unwind } from './bridge';
 import { type RouteTable, wrapperOf } from './routes';
@@ -65,11 +65,7 @@ async function answerError(error: unknown, context: ElysiaContext, deps: ErrorGl
   return response;
 }
 
-async function answerUnmatched(context: ElysiaContext, deps: ErrorGlueDeps): Promise<Response> {
-  const shortCircuit = await driveGlobals(context, deps.globals, deps.routes);
-
-  if (shortCircuit) return shortCircuit;
-
+async function answerNotFound(context: ElysiaContext, deps: ErrorGlueDeps): Promise<Response> {
   if (deps.notFoundHandler) {
     try {
       const answered = await deps.notFoundHandler(wrapperOf(context, deps.routes), {
@@ -86,15 +82,25 @@ async function answerUnmatched(context: ElysiaContext, deps: ErrorGlueDeps): Pro
   return notFoundResponse();
 }
 
+async function answer(context: ErrorHookContext, deps: ErrorGlueDeps): Promise<Response> {
+  if (!stateOf(context).entered) {
+    const shortCircuit = await driveGlobals(context, deps.globals, deps.routes);
+
+    if (shortCircuit) return shortCircuit;
+  }
+
+  if (context.code === 'NOT_FOUND' || uncarry(context.error) instanceof NotFoundError) {
+    return answerNotFound(context, deps);
+  }
+
+  return answerError(translate(context.error, context, deps), context, deps);
+}
+
 async function handle(context: ErrorHookContext, deps: ErrorGlueDeps): Promise<Response> {
-  const state = stateOf(context);
   let response: Response;
 
   try {
-    response =
-      context.code === 'NOT_FOUND' && !state.entered
-        ? await answerUnmatched(context, deps)
-        : await answerError(translate(context.error, context, deps), context, deps);
+    response = await answer(context, deps);
   } catch (thrown) {
     response = await answerError(translate(thrown, context, deps), context, deps);
   }
