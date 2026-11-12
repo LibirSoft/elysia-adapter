@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { ElysiaWebsocketAdapter } from '../../../lib/ElysiaWebsocketAdapter';
-import { createStaticHandler } from '../../../lib/static';
 import { createStream, takeStream } from '../../../lib/stream';
 import { prepareLegacyValidator } from '../../../lib/validation';
 import { recordingLogger, route, startAdapter, stopAdapters } from '../support/adapter';
@@ -13,7 +12,6 @@ describe('seams for the feature stages', () => {
     const ws = new ElysiaWebsocketAdapter(logger);
 
     expect(() => prepareLegacyValidator({}, { cache: true, routeLabel: 'GET /x', logger })).toThrow('(WP-08)');
-    expect(() => createStaticHandler({} as never, {} as never)).toThrow('(WP-09)');
     expect(() => createStream('stream', async () => {}, undefined, { request: new Request('http://x/') })).toThrow(
       '(WP-10)',
     );
@@ -32,7 +30,6 @@ describe('seams for the feature stages', () => {
   it('refuses to start a route whose feature is not in yet, naming the work order', async () => {
     const cases: [string, Parameters<typeof route>[3]][] = [
       ['(WP-08)', { validator: { json: { handle: () => ({}), override: false } } as never }],
-      ['(WP-09)', { staticServe: { root: '.' } as never }],
     ];
 
     for (const [workOrder, extra] of cases) {
