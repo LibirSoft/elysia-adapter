@@ -134,7 +134,7 @@ Every other websocket scenario and `P1.harness.020` passed on the first full run
 
 ### SE-websocket-06 (positive note)
 
-- Observation: the one red fails on the assertion that names the divergence (`ping.payload`), at L1, fast (25 ms),
+- Observation: the one red fails on the assertion that names the divergence (`ping.payload`), at L1, fast (16.0 ms in run 1),
   without disturbing later scenarios.
 - Evidence: the red-scenario table in `docs/suite-evaluation.md` section 3 (`P1.websocket.032`, `Expected: "p"` /
   `Received: ""`); the scenarios after it pass in every final run.

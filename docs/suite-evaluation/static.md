@@ -26,7 +26,7 @@ The two reds are the HTML trailing-slash ids `.021` / `.022` (SE-static-01). Eve
 | Scenario id | Failure message as printed (trimmed) | Actual cause in the adapter | Ladder level | Note |
 | --- | --- | --- | --- | --- |
 | `P1.static.021` | `Expected to contain: "<h1>Asena Test</h1>"` / `Received: "{}"` | Elysia answers the slash spelling from its own router | L1 (with B30) | red |
-| `P1.static.022` | the same, for `/ui-inherited/home/` | same cause | L1 | red, cascade of `.021` |
+| `P1.static.022` | the same, for `/ui-inherited/home/` | same cause | L1 (with B30) | red, cascade of `.021` |
 | `P1.static.024` | `expect(bootError).toBeInstanceOf(Error)` before WP-07 | no collision check yet | L1 | fixed in WP-07 |
 
 ### Findings

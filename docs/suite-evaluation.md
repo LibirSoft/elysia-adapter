@@ -135,14 +135,14 @@ Merged: 162 + 16 (static) + 18 (streaming) + 24 (WebSocket and `harness.020`) + 
 
 ### Ladder distribution and first-attempt failures
 
-Every first failure was identified at L1 from the printed message, six times with help from outside the ladder: a
+Every first failure was identified at L1 from the printed message, seven times with help from outside the ladder: a
 debug print in the adapter's glue (`errors.011`, the answering `exceptions` scenarios, `smoke.003`: `SE-errors-01`),
-core's source (`exceptions.026`: `SE-exceptions-01`), and this adapter's own Elysia facts (B30 for `static.021`, B34
-for `context.008`). Separately, sources were read before or while implementing an area, logged per area:
+core's source (`exceptions.026`: `SE-exceptions-01`), and this adapter's own Elysia facts (B30 for `static.021` and
+`.022`, B34 for `context.008`). Separately, sources were read before or while implementing an area, logged per area:
 
 | Ladder level | Failure diagnoses (rows of the first-failure logs) | Source reads while implementing |
 | --- | --- | --- |
-| L1 | 16: 10 from the message alone, 6 with the help above | - |
+| L1 | 16: 9 from the message alone, 7 with the help above | - |
 | L2 | 0 | - (the README was read up front for every area) |
 | L3 | 0 | 1: the static fixtures and scenarios (`static.md`) |
 | L4 | 0 | 3: the context, validation and built-ins scenario sources (`context.md`, `validation.md`, `builtins.md`) |
