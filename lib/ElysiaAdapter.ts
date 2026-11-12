@@ -29,6 +29,8 @@ interface GlobalMiddlewareEntry {
   config?: GlobalMiddlewareRouteConfig;
 }
 
+type ElysiaServer = Server<any>;
+
 type ServeOptionsProvider = () => Promise<AsenaServeOptions> | AsenaServeOptions;
 
 export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
@@ -47,6 +49,8 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
   private serveOptionsProvider?: ServeOptionsProvider;
 
   private _app?: Elysia;
+
+  private starting?: Promise<ElysiaServer>;
 
   private stopping?: Promise<void>;
 
@@ -92,7 +96,44 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
     this.serveOptionsProvider = options;
   }
 
-  public async start(options?: AsenaStartOptions): Promise<Server<any>> {
+  public async start(options?: AsenaStartOptions): Promise<ElysiaServer> {
+    if (this.stopping !== undefined) await this.stopping;
+
+    if (this.starting !== undefined || this._app !== undefined) {
+      throw new Error('ElysiaAdapter is already started; call stop() before starting it again');
+    }
+
+    this.starting = this.listen(options);
+
+    try {
+      return await this.starting;
+    } finally {
+      this.starting = undefined;
+    }
+  }
+
+  public async stop(closeActiveConnections = true): Promise<void> {
+    this.stopping ??= this.stopApp(closeActiveConnections);
+
+    try {
+      await this.stopping;
+    } finally {
+      this.stopping = undefined;
+    }
+  }
+
+  private async stopApp(closeActiveConnections: boolean): Promise<void> {
+    await this.starting?.catch(() => undefined);
+
+    const app = this._app;
+
+    if (!app) return;
+
+    await app.stop(closeActiveConnections);
+    this._app = undefined;
+  }
+
+  private async listen(options?: AsenaStartOptions): Promise<ElysiaServer> {
     const resolved = this.serveOptionsProvider ? await this.serveOptionsProvider() : undefined;
     const app = new Elysia({ handler: { standardHostname: false } });
 
@@ -113,13 +154,5 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
     this._app = app;
 
     return app.server;
-  }
-
-  public async stop(closeActiveConnections = true): Promise<void> {
-    if (!this._app) return;
-
-    this.stopping ??= this._app.stop(closeActiveConnections).then(() => undefined);
-
-    await this.stopping;
   }
 }
