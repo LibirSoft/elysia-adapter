@@ -4,7 +4,7 @@ export interface RawResponse {
   body: string;
 }
 
-export async function rawGet(port: number, target: string): Promise<RawResponse> {
+export async function rawGet(port: number, target: string, host = 'localhost'): Promise<RawResponse> {
   const chunks: Buffer[] = [];
 
   await new Promise<void>((resolve, reject) => {
@@ -13,7 +13,7 @@ export async function rawGet(port: number, target: string): Promise<RawResponse>
       port,
       socket: {
         open(socket) {
-          socket.write(`GET ${target} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n`);
+          socket.write(`GET ${target} HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`);
         },
         data(_socket, data) {
           chunks.push(Buffer.from(data));

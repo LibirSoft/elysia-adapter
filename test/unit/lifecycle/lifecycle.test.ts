@@ -7,6 +7,7 @@ import { ElysiaAdapter } from '../../../lib/ElysiaAdapter';
 import { ElysiaWebsocketAdapter } from '../../../lib/ElysiaWebsocketAdapter';
 import page from '../elysia/fixtures/page.html';
 import { middleware, recordingLogger, route, startAdapter, stopAdapters } from '../support/adapter';
+import { rawGet } from '../support/rawGet';
 
 const dirs: string[] = [];
 
@@ -173,5 +174,19 @@ describe('ElysiaAdapter lifecycle on listen() / stop()', () => {
     await adapter.stop();
 
     expect(shutdown).toHaveBeenCalledTimes(2);
+  });
+
+  it('routes fetch-routed requests whose Host is shorter than four characters (B26, standardHostname: false)', async () => {
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(route('GET', '/files/*', (ctx) => ctx.send('wild')));
+      adapter.registerRoute(route('GET', '/plain', (ctx) => ctx.send('plain')));
+    });
+    const port = Number(new URL(app.url('/')).port);
+    const wild = await rawGet(port, '/files/a.txt', 'x');
+    const unmatched = await rawGet(port, '/nowhere', 'x');
+
+    expect([wild.status, wild.body]).toEqual([200, 'wild']);
+    expect([unmatched.status, unmatched.body]).toEqual([404, '{"error":"Not Found"}']);
+    expect((await rawGet(port, '/plain', 'x')).status).toBe(200);
   });
 });
