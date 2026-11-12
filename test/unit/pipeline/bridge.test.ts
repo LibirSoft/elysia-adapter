@@ -233,6 +233,24 @@ describe('the middleware bridge', () => {
     expect(entries.some((entry) => Bun.inspect(entry.meta).includes('neither called next()'))).toBe(true);
   });
 
+  it('answers with the redirect a global or route middleware makes without returning it', async () => {
+    const guard = middleware(async (ctx: AsenaContext<any, any>) => {
+      ctx.redirect('/login');
+    });
+    const app = await startAdapter((adapter) => {
+      adapter.use(guard, { include: ['/global'] });
+      adapter.registerRoute(route('GET', '/global', (ctx) => ctx.send('never')));
+      adapter.registerRoute(route('GET', '/route', (ctx) => ctx.send('never'), { middlewares: [guard] }));
+    });
+
+    for (const path of ['/global', '/route']) {
+      const response = await app.fetch(path, { redirect: 'manual' });
+
+      expect(response.status).toBe(302);
+      expect(response.headers.get('location')).toBe('/login');
+    }
+  });
+
   it('answers with a Response a middleware returns after next(), and with the headers it sets on res', async () => {
     const app = await startAdapter((adapter) => {
       adapter.registerRoute(

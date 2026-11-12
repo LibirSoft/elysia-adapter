@@ -29,10 +29,11 @@ function deferred<T>(): Deferred<T> {
 
 export const forbidden = (): Response => new Response('Forbidden', { status: 403 });
 
-function shortCircuitResponse(value: unknown): Response {
+function shortCircuitResponse(value: unknown, redirected: Response | undefined): Response {
   if (value === false) return forbidden();
   if (isPendingStream(value)) throw new Error(MISPLACED_STREAM_MESSAGE);
   if (value instanceof Response) return value;
+  if (redirected) return redirected;
 
   throw new Error(
     'ElysiaAdapter: a middleware neither called next() nor returned false or a Response, so the request has no answer',
@@ -71,7 +72,7 @@ export async function enter(
     return undefined;
   }
 
-  return shortCircuitResponse(first.value);
+  return shortCircuitResponse(first.value, state.redirected);
 }
 
 export async function unwind(context: ElysiaContext, response: Response): Promise<Response> {

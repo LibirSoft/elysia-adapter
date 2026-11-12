@@ -26,7 +26,7 @@ Red: `P1.context.008` (OVERSPEC), `P1.context.011` and `.012` (ELYSIA-LIMIT, one
 | `getValue` / `setValue` | E2 | the Elysia context | a `Map` in the per-request state | Elysia's `store` is app-wide | - |
 | `setWebSocketValue` / `getWebSocketValue` | E1 | `context.values`, copied into `ws.data` by Elysia's upgrade (B39) | none | - | - |
 | `send` / `html` | E2 | the handler's `Response` is merged with `set` (B25) | a web `Response` with an explicit content type, because a rebuilt `Response` loses the type Bun would infer | `context.test.ts`, B25 | - |
-| `redirect` | E1 | `context.redirect(url)` | the glue answers with it when the handler returns nothing (the contract types `redirect` as `void`) | - | - |
+| `redirect` | E1 | `context.redirect(url)` | the glue answers with it when the handler, or a middleware that does not call `next()`, returns nothing (the contract types `redirect` as `void`) | - | - |
 | `routePattern` | E1 | `context.route` | none | - | - |
 | `getRequestIp` | E1 | `context.server.requestIP(context.request)` (B43) | cached | - | - |
 | `setResponseHeader` / `appendResponseHeader` | E1 | `context.set.headers` | append joins with `, `; the `Response`'s own value wins (B25) | - | - |
