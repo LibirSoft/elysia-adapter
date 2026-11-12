@@ -13,13 +13,12 @@
     "P1.errors.021",
     "P1.errors.022",
     "P1.errors.030",
-    "P1.errors.040"
+    "P1.errors.040",
+    "P1.errors.041"
   ],
   "skip": {
     "P1.errors.042": "optional.zodValidator"
   },
   "red": {},
-  "pending": {
-    "P1.errors.041": "WP-06"
-  }
+  "pending": {}
 }

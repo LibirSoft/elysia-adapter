@@ -48,7 +48,6 @@ describe('ElysiaAdapter parts the skeleton does not apply yet', () => {
     adapter.use({ handle: async () => {} } as never);
     adapter.registerRoute(route({ path: '/guarded', middlewares: [{ handle: async () => {} }] as never }));
     adapter.registerRoute(route({ method: 'post' as never, path: '/checked', validator: {} as never }));
-    adapter.registerRoute(route({ path: '/contract', contextContract: {} as never }));
     adapter.onError(() => undefined as never);
     adapter.onNotFound(() => undefined as never);
 
@@ -59,8 +58,8 @@ describe('ElysiaAdapter parts the skeleton does not apply yet', () => {
     const [warning] = warnings;
 
     expect(warning).not.toContain('middleware');
-    expect(warning).toContain('validator on POST /checked (WP-06)');
-    expect(warning).toContain('context contract on GET /contract (WP-06)');
+    expect(warning).toContain('validator on POST /checked (WP-08)');
+    expect(warning).not.toContain('context contract');
     expect(warning).not.toContain('onError');
     expect(warning).not.toContain('onNotFound');
   });

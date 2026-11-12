@@ -4,15 +4,21 @@
     "P1.exceptions.002",
     "P1.exceptions.003",
     "P1.exceptions.004",
+    "P1.exceptions.005",
+    "P1.exceptions.010",
     "P1.exceptions.011",
     "P1.exceptions.012",
     "P1.exceptions.013",
+    "P1.exceptions.015",
+    "P1.exceptions.016",
     "P1.exceptions.020",
     "P1.exceptions.021",
+    "P1.exceptions.022",
     "P1.exceptions.023",
     "P1.exceptions.024",
     "P1.exceptions.025",
     "P1.exceptions.026",
+    "P1.exceptions.030",
     "P1.exceptions.031",
     "P1.exceptions.032",
     "P1.exceptions.033.number",
@@ -37,12 +43,5 @@
     "P1.exceptions.014": "optional.zodValidator"
   },
   "red": {},
-  "pending": {
-    "P1.exceptions.005": "WP-06",
-    "P1.exceptions.010": "WP-06",
-    "P1.exceptions.015": "WP-06",
-    "P1.exceptions.016": "WP-06",
-    "P1.exceptions.022": "WP-06",
-    "P1.exceptions.030": "WP-06"
-  }
+  "pending": {}
 }

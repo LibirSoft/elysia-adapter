@@ -1,12 +1,12 @@
 # Area: `errors`
 
-Owner: stage 2 (WP-05; `.041` needs the context contract of WP-06).
+Owner: stage 2 (WP-05; `.041` in WP-06).
 
 ## Scoreboard
 
 | Registered | Pass | Skip | Red | Pending |
 | --- | --- | --- | --- | --- |
-| 16 | 14 | 1 | 0 | 1 |
+| 16 | 15 | 1 | 0 | 0 |
 
 `P1.errors.042` is skipped with `[cap:optional.zodValidator]`.
 

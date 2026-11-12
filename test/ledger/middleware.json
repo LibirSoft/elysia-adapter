@@ -6,6 +6,7 @@
     "P1.middleware.011",
     "P1.middleware.012",
     "P1.middleware.013",
+    "P1.middleware.014",
     "P1.middleware.020",
     "P1.middleware.021",
     "P1.middleware.022",
@@ -15,7 +16,5 @@
     "P1.middleware.010": "optional.zodValidator"
   },
   "red": {},
-  "pending": {
-    "P1.middleware.014": "WP-06"
-  }
+  "pending": {}
 }

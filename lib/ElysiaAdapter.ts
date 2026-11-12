@@ -1,5 +1,7 @@
 import {
   AsenaAdapter,
+  assertContextAdapter,
+  assertRouteContract,
   type AsenaServeOptions,
   type AsenaStartOptions,
   type BaseMiddleware,
@@ -12,6 +14,7 @@ import type { ServerLogger } from '@asenajs/asena/logger';
 import type { GlobalMiddlewareRouteConfig } from '@asenajs/asena/server/config';
 import type { Server } from 'bun';
 import { Elysia } from 'elysia';
+import { ELYSIA_ADAPTER_ID } from './constants';
 import type { Context } from './defaults/Context';
 import { ElysiaWebsocketAdapter } from './ElysiaWebsocketAdapter';
 import {
@@ -25,6 +28,7 @@ import {
   RouteTable,
 } from './pipeline';
 import type { ElysiaAdapterOptions } from './types/ElysiaAdapterOptions';
+import { contractRouteSchemas, createBodyRules, createContractTranslator, parsePlusJson } from './validation/contract';
 import type { ValidationSchema } from './types/ValidationSchema';
 import { notImplemented } from './utils/notImplemented';
 
@@ -84,6 +88,10 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
   }
 
   public registerRoute(params: RouteParams<Context, ValidationSchema>): void {
+    const label = `${params.method.toUpperCase()} ${params.path}`;
+
+    assertRouteContract(params, params.contextClass, label);
+    assertContextAdapter(params.contextClass, ELYSIA_ADAPTER_ID);
     this.routes.push(params);
   }
 
@@ -163,8 +171,7 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
     for (const route of this.routes) {
       const label = `${route.method.toUpperCase()} ${route.path}`;
 
-      if (route.validator) unapplied.push(`validator on ${label} (WP-06)`);
-      if (route.contextContract) unapplied.push(`context contract on ${label} (WP-06)`);
+      if (route.validator) unapplied.push(`validator on ${label} (WP-08)`);
       if (route.staticServe) unapplied.push(`static serve on ${label} (WP-09)`);
     }
 
@@ -192,6 +199,7 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
         globals,
         errorHandler: this.errorHandler,
         notFoundHandler: this.notFoundHandler,
+        translators: [createContractTranslator(routes)],
       }),
     );
 
@@ -212,14 +220,26 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
     for (const route of this.routes) {
       const method = route.method.toUpperCase();
       const path = route.path.startsWith('/') ? route.path : `/${route.path}`;
+      const contract = route.contextContract;
       const plugin = new Elysia();
+
+      if (contract) plugin.onParse(parsePlusJson);
 
       for (const middleware of route.middlewares ?? []) {
         plugin.derive(createEntryHook(middleware, routes));
       }
 
-      routes.add(method, path, { contextClass: route.contextClass });
-      app.use(plugin.route(method, path, createHandlerGlue(route.handler, routes)));
+      if (contract) plugin.derive(createBodyRules(contract));
+
+      routes.add(method, path, { contextClass: route.contextClass, contract });
+      app.use(
+        plugin.route(
+          method,
+          path,
+          createHandlerGlue(route.handler, routes, contract) as never,
+          (contract ? contractRouteSchemas(contract) : {}) as never,
+        ),
+      );
     }
 
     const { hostname, port, ...serveOptions } = resolved?.serveOptions ?? {};

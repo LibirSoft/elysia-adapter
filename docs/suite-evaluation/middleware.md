@@ -6,7 +6,10 @@ Owner: stage 2 (WP-04; `.014` needs the context contract of WP-06).
 
 | Registered | Pass | Skip | Red | Pending |
 | --- | --- | --- | --- | --- |
-| 12 | 10 | 1 | 0 | 1 |
+| 12 | 11 | 1 | 0 | 0 |
+
+`.014` (global -> controller -> route -> contract -> handler) passes since WP-06: the middlewares are `derive`
+hooks, and Elysia validates after `derive` (B21).
 
 `P1.middleware.010` is skipped with `[cap:optional.zodValidator]`.
 

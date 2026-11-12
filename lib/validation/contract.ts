@@ -1,0 +1,130 @@
+import {
+  ContractValidationError,
+  HttpException,
+  type InputTarget,
+  type RequestSchema,
+  type RequestSchemas,
+  type SchemaIssue,
+} from '@asenajs/asena/adapter';
+import { type Context as ElysiaContext, ValidationError } from 'elysia';
+import type { RouteTable } from '../pipeline/routes';
+import { stateOf } from '../pipeline/state';
+
+type ElysiaTarget = 'body' | 'query' | 'params' | 'headers';
+
+export interface ElysiaRouteSchemas {
+  body?: RequestSchema;
+  query?: RequestSchema;
+  params?: RequestSchema;
+  headers?: RequestSchema;
+}
+
+const ELYSIA_TARGET: Record<InputTarget, ElysiaTarget> = {
+  body: 'body',
+  form: 'body',
+  query: 'query',
+  params: 'params',
+  headers: 'headers',
+};
+
+const issueLists = new WeakMap<object, readonly SchemaIssue[]>();
+
+function keepingIssues(schema: RequestSchema): RequestSchema {
+  const standard = schema['~standard'];
+
+  return {
+    '~standard': {
+      version: 1,
+      vendor: standard.vendor,
+      ...(standard.types && { types: standard.types }),
+      validate: async (value) => {
+        const result = await standard.validate(value);
+        const [first] = result.issues ?? [];
+
+        if (first !== null && typeof first === 'object') issueLists.set(first, result.issues);
+
+        return result;
+      },
+    },
+  };
+}
+
+export function contractRouteSchemas(contract: Readonly<RequestSchemas>): ElysiaRouteSchemas {
+  const schemas: ElysiaRouteSchemas = {};
+
+  for (const [target, schema] of Object.entries(contract) as [InputTarget, RequestSchema | undefined][]) {
+    if (schema) schemas[ELYSIA_TARGET[target]] = keepingIssues(schema);
+  }
+
+  return schemas;
+}
+
+export function createContractTranslator(routes: RouteTable) {
+  return (error: unknown, context: ElysiaContext): unknown => {
+    if (!(error instanceof ValidationError)) return error;
+
+    const contract = routes.find(context.request.method, (context as { route?: string }).route)?.contract;
+
+    if (!contract) return error;
+
+    const type = error.type as ElysiaTarget;
+    const target: InputTarget = type === 'body' && contract.form && !contract.body ? 'form' : type;
+    const first = error.valueError as unknown;
+    const issues =
+      first !== null && typeof first === 'object'
+        ? (issueLists.get(first) ?? [first as SchemaIssue])
+        : [{ message: error.message }];
+
+    return new ContractValidationError(target, issues);
+  };
+}
+
+const JSON_MEDIA = /^application\/(?:json|[^;]+\+json)$/;
+const FORM_MEDIA = new Set(['multipart/form-data', 'application/x-www-form-urlencoded']);
+
+const mediaTypeOf = (request: Request): string =>
+  (request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+
+export function isPlusJson(request: Request): boolean {
+  const media = mediaTypeOf(request);
+
+  return media !== 'application/json' && JSON_MEDIA.test(media);
+}
+
+export async function parsePlusJson(context: ElysiaContext): Promise<unknown> {
+  if (!isPlusJson(context.request)) return undefined;
+
+  const text = await context.request.text();
+
+  return text === '' ? undefined : JSON.parse(text);
+}
+
+export function createBodyRules(contract: Readonly<RequestSchemas>) {
+  return (context: ElysiaContext): void => {
+    const media = mediaTypeOf(context.request);
+
+    if (contract.form && !FORM_MEDIA.has(media)) {
+      throw new HttpException(415, 'Expected a form request body');
+    }
+
+    if (contract.body && context.body !== undefined && !JSON_MEDIA.test(media)) {
+      throw new HttpException(415, 'Expected a JSON request body');
+    }
+  };
+}
+
+export function fillValidatedInput(context: ElysiaContext, contract: Readonly<RequestSchemas>): void {
+  const state = stateOf(context);
+  const values: Record<ElysiaTarget, unknown> = {
+    body: context.body,
+    query: context.query,
+    params: context.params,
+    headers: context.headers,
+  };
+
+  for (const target of Object.keys(contract) as InputTarget[]) {
+    if (contract[target]) state.input.set(target, values[ELYSIA_TARGET[target]]);
+  }
+
+  state.input.complete();
+}

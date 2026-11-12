@@ -1,4 +1,4 @@
-import type { ContractContextClass } from '@asenajs/asena/adapter';
+import type { ContractContextClass, RequestSchemas } from '@asenajs/asena/adapter';
 import type { Context as ElysiaContext } from 'elysia';
 import { ElysiaContextWrapper } from '../ElysiaContextWrapper';
 import { stateOf } from './state';
@@ -7,6 +7,7 @@ type WrapperClass = new (context: ElysiaContext) => ElysiaContextWrapper<any>;
 
 export interface RouteEntry {
   contextClass?: ContractContextClass;
+  contract?: Readonly<RequestSchemas>;
 }
 
 export class RouteTable {

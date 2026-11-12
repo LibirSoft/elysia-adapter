@@ -6,10 +6,11 @@ Owner: stage 2 (WP-05; the six scenarios that involve a contract validation fail
 
 | Registered | Pass | Skip | Red | Pending |
 | --- | --- | --- | --- | --- |
-| 39 | 32 | 1 | 0 | 6 |
+| 39 | 38 | 1 | 0 | 0 |
 
-`P1.exceptions.014` is skipped with `[cap:optional.zodValidator]`. Pending under WP-06: `.005`, `.010`, `.015`,
-`.016`, `.022`, `.030`.
+`P1.exceptions.014` is skipped with `[cap:optional.zodValidator]`. `.005`, `.010`, `.015`, `.016`, `.022` and `.030`
+(a contract failure reaching `@Catch`) passed once WP-06 translated Elysia's `ValidationError` into core's
+`ContractValidationError`.
 
 ## Elysia-first log
 

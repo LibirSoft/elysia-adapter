@@ -1,5 +1,16 @@
 {
-  "pass": ["P1.validation.023", "P1.validation.027"],
+  "pass": [
+    "P1.validation.020",
+    "P1.validation.021",
+    "P1.validation.022",
+    "P1.validation.023",
+    "P1.validation.024",
+    "P1.validation.026",
+    "P1.validation.027",
+    "P1.validation.028",
+    "P1.validation.029",
+    "P1.validation.030"
+  ],
   "skip": {
     "P1.validation.001": "optional.zodValidator",
     "P1.validation.002": "optional.zodValidator",
@@ -12,17 +23,23 @@
     "P1.validation.009": "optional.zodValidator",
     "P1.validation.010": "optional.zodValidator"
   },
-  "red": {},
-  "pending": {
-    "P1.validation.030": "WP-06",
-    "P1.validation.020": "WP-06",
-    "P1.validation.021": "WP-06",
-    "P1.validation.022": "WP-06",
-    "P1.validation.024": "WP-06",
-    "P1.validation.025": "WP-06",
-    "P1.validation.026": "WP-06",
-    "P1.validation.028": "WP-06",
-    "P1.validation.029": "WP-06",
-    "P1.validation.031": "WP-06"
-  }
+  "red": {
+    "P1.validation.025": {
+      "class": "OVERSPEC",
+      "level": "E1",
+      "reason": "Elysia validates headers -> params -> query -> body (B35); the body -> query -> params -> headers order exists only in core's prepareContextValidation (INPUT_TARGETS), no contract doc or README line states it, and reordering means calling the schemas outside Elysia (E3)",
+      "evidence": "test/unit/elysia/validation.test.ts",
+      "finding": "SE-validation-01",
+      "symptom": "assertion"
+    },
+    "P1.validation.031": {
+      "class": "OVERSPEC",
+      "level": "E1",
+      "reason": "the transformed input and the middleware-before-validation order pass; the scenario then asserts that body is validated before query, the same order as P1.validation.025 (B35)",
+      "evidence": "test/unit/elysia/validation.test.ts",
+      "finding": "SE-validation-01",
+      "symptom": "assertion"
+    }
+  },
+  "pending": {}
 }
