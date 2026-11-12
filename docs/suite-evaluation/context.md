@@ -83,6 +83,9 @@ failure above was identified from the printed diff alone.
   is the only JSON-looking cookie the suite sends.
 - Evidence: `test/unit/elysia/input.test.ts` ("[B33] the cookie jar JSON-parses ..."),
   `test/unit/context/context.test.ts` ("reads a JSON-looking cookie as the re-serialised value ...").
+- Why it matters to a third-party author: an adapter on a framework that parses cookies for it (Elysia, and any jar
+  with a JSON convenience) changes the value an application signed or stored, and every scenario still passes because
+  the only JSON cookie sent is already in canonical form.
 - Proposed change: a context scenario with a non-canonical JSON cookie (`{"x": 1}`) expecting the text as sent.
 - Status: confirmed.
 
@@ -93,6 +96,8 @@ failure above was identified from the printed diff alone.
   contract types the handler as returning a `Response` and does not say what an absent one means.
 - Evidence: M30 in `docs/suite-evaluation.md` section 7; `test/unit/context/context.test.ts` ("answers an empty 200
   for a handler that returns nothing").
+- Why it matters to a third-party author: frameworks disagree here (an empty 200, a 204, a hang or a 500), so a
+  forgotten `return` in an application answers differently per adapter and the suite accepts all of them.
 - Proposed change: decide the rule (empty 200, 204 or 500) in the handler type's doc comment, then pin it.
 - Status: confirmed.
 
@@ -103,6 +108,9 @@ failure above was identified from the printed diff alone.
   the conformance run (`lib/ElysiaContextWrapper.ts`, the `jar()` fallback, uncovered).
 - Evidence: coverage table in section 7; `test/unit/errors/errors.test.ts` ("gives a global middleware on an unmatched
   path a cookie jar built by Elysia's parseCookie").
+- Why it matters to a third-party author: frameworks often build their per-request extras (cookie jar, parsed query)
+  only for matched routes, so an authentication or session middleware that reads a cookie can crash or read nothing
+  on a 404 path, and no scenario would show it.
 - Proposed change: a global middleware that reads cookie `a` and sets cookie `b` on every request; a request to an
   unmatched path with `Cookie: a=1` expects the 404 to carry `Set-Cookie: b=...` and the middleware to have seen `1`.
 - Status: confirmed.
@@ -110,9 +118,13 @@ failure above was identified from the printed diff alone.
 ### SE-context-06 (GAP)
 
 - Observation: two context members are never used by any scenario: `getWebSocketValue()` and assigning `ctx.res`
-  (`grep -rn getWebSocketValue dist` finds nothing). Both are unreached under the conformance run, and
-  `getWebSocketValue` is unreached by this repo's unit tests as well.
-- Evidence: coverage table in section 7.
+  (`grep -rn getWebSocketValue dist` finds nothing). Both are unreached under the conformance run.
+- Evidence: coverage table in section 7; this repo pins both: `test/unit/websocket/websocket.test.ts`
+  ("getWebSocketValue in a later upgrade middleware reads what an earlier one set") and
+  `test/unit/pipeline/bridge.test.ts` ("answers with the Response a middleware assigns to ctx.res after next() ...").
+- Why it matters to a third-party author: an adapter can ship a `getWebSocketValue()` that returns nothing, or a `res`
+  setter the framework ignores, and pass the whole suite; an upgrade middleware chain that hands a user from one
+  middleware to the next, or a middleware that replaces the answer by assignment, then breaks only in production.
 - Proposed change: an upgrade middleware that calls `setWebSocketValue(x)` and then `getWebSocketValue()`, expecting
   `x`; a middleware that assigns `ctx.res` after `next()`, expecting the assigned answer.
 - Status: confirmed.
@@ -124,5 +136,10 @@ failure above was identified from the printed diff alone.
   `dist/areas/routing/fixtures/controllers.js:320`), although `AsenaContext<R, S>` leaves `R` to the adapter. No
   effect on this adapter (`R` is the web `Request`), but an adapter whose `R` is its framework's request fails these
   scenarios on a property the contract does not promise.
+- Evidence: the fixture lines above; `AsenaContext<R, S>` in `@asenajs/asena/adapter` types `req` as `R` with no
+  bound; this adapter's `req` getter returns `context.request` (`lib/ElysiaContextWrapper.ts`).
+- Why it matters to a third-party author: an author who exposes the framework's native request as `req`, which the
+  generic allows, gets reds in context, middleware and routing that look like adapter bugs but are fixture
+  assumptions.
 - Proposed change: fix `R` to `Request` in the contract, or read only through `AsenaContext` members in the fixtures.
 - Status: confirmed (from the sources; not encountered here).

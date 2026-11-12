@@ -55,6 +55,9 @@ validates it yet (WP-06).
 
 - Observation: `BaseMiddleware.override` (an `@Override` middleware) is not exercised (seed C11).
 - Evidence: `test/unit/pipeline/bridge.test.ts` ("hands an override middleware Elysia's own context").
+- Why it matters to a third-party author: the meaning of `override` is found only in a first-party adapter's source
+  (L5 here), so two adapters can give it different meanings and an `@Override` middleware written for one breaks on
+  the other.
 - Proposed change: a scenario that registers an `@Override` middleware and checks that it receives something other
   than the `AsenaContext` wrapper, or a README line saying the meaning is adapter-defined.
 - Status: confirmed.
@@ -66,6 +69,9 @@ validates it yet (WP-06).
   never runs under the conformance run.
 - Evidence: coverage table in `docs/suite-evaluation.md` section 7; `test/unit/pipeline/bridge.test.ts` ("gives res
   before next() a placeholder whose headers reach the answer on every exit path").
+- Why it matters to a third-party author: setting a header before `next()` (a request id, a security header) is a
+  common middleware shape; an adapter where `res` is `undefined` there crashes it, and one that drops the header
+  loses it silently, and both pass.
 - Proposed change: decide in `AsenaContext.res`'s doc comment whether `res` is defined before `next()`; if it is, a
   scenario that sets a header on it before `next()` and expects it on the answer.
 - Status: confirmed.
@@ -78,6 +84,9 @@ validates it yet (WP-06).
   `next()` ran.
 - Evidence: M35 in section 7; the bridge's exit-path test (`test/unit/pipeline/bridge.test.ts`, "leaves no
   middleware waiting on next() on any exit path") passes without the drain.
+- Why it matters to a third-party author: a bridged onion that leaves one frame waiting per request on some exit path
+  leaks a pending promise and whatever it closes over on every such request; timing and cleanup middlewares (metrics,
+  transactions) silently skip their after-`next()` half.
 - Proposed change: one scenario with a counting middleware (entered / resumed after `next()`) on each exit path - a
   thrown handler, an unmatched path, a contract failure, malformed JSON, an inner short-circuit - asserting both counts
   are equal.

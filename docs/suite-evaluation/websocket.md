@@ -132,10 +132,15 @@ Every other websocket scenario and `P1.harness.020` passed on the first full run
   HTTP onError and does not crash the run"; whether the socket must stay open is a contract decision to make first.
 - Status: confirmed.
 
-### SE-websocket-06 (MESSAGE, positive)
+### SE-websocket-06 (positive note)
 
 - Observation: the one red fails on the assertion that names the divergence (`ping.payload`), at L1, fast (25 ms),
   without disturbing later scenarios.
+- Evidence: the red-scenario table in `docs/suite-evaluation.md` section 3 (`P1.websocket.032`, `Expected: "p"` /
+  `Received: ""`); the scenarios after it pass in every final run.
+- Why it matters to a third-party author: a framework-imposed limit is diagnosed from the printed diff alone, without
+  reading the scenario source.
+- Proposed change: none; kept as a model for other areas' failure output.
 - Status: confirmed.
 
 ### SE-websocket-07 (GAP)
@@ -146,7 +151,11 @@ Every other websocket scenario and `P1.harness.020` passed on the first full run
   the publisher too) (`lib/ElysiaWebsocketAdapter.ts` lines 95-98, 110-111, 132-138 uncovered). A `stop()` that hangs
   on a stuck transport would hang the application's shutdown.
 - Evidence: coverage table in `docs/suite-evaluation.md` section 7; `test/unit/websocket/websocket.test.ts` covers the
-  bounded destroy and the warning; the throwing `close()` is covered by no test.
+  bounded destroy, the warning and the throwing `close()` ("a socket whose close() throws during stop(true) is
+  logged, and the other sockets and the transport still close").
+- Why it matters to a third-party author: shutdown runs on every deploy; a transport that hangs or a socket that
+  throws on close stops the process from exiting, and the orchestrator kills it without the remaining sockets or the
+  transport having been closed.
 - Proposed change: a fixture transport whose `destroy()` never resolves; expect `stop()` to resolve. Whether the bound
   is part of the contract needs a line in `AsenaWebsocketAdapter.shutdown`'s doc comment first.
 - Status: confirmed (the scenario's value depends on that contract decision).

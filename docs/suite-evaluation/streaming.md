@@ -48,6 +48,8 @@ No streaming scenario failed after its behaviour was implemented.
   memory when the client reads slowly.
 - Evidence: `test/unit/stream/stream.test.ts` ("a slow reader holds the writer back"). Mutation probe: `push()` resolving
   immediately fails that unit test; the full conformance run stays at 180 pass / 61 fail / 15 skip.
+- Why it matters to a third-party author: a large export or a fast producer to a slow client grows memory without
+  bound on an adapter that ignores backpressure, and the first sign is the process running out of memory.
 - Proposed change: a scenario that writes a large number of chunks while the client does not read, and asserts the
   writer is held back (a bound on resolved writes).
 - Status: confirmed.
@@ -60,6 +62,8 @@ No streaming scenario failed after its behaviour was implemented.
   waits before its first event leaves an `EventSource` in `CONNECTING` until then.
 - Evidence: `test/unit/elysia/stream.test.ts` (an empty first chunk does not send the headers; plain `Bun.serve` holds
   them), `test/unit/stream/stream.test.ts` ("the status and headers wait for the first write").
+- Why it matters to a third-party author: an author who sees the client stuck in `CONNECTING` will look for a bug in
+  the adapter's header handling, when the runtime defines the behaviour and no adapter can change it.
 - Proposed change: one sentence in the `streamSSE` doc comment: the response starts with the first write; write a
   comment frame first to open the connection at once.
 - Status: confirmed.
@@ -88,6 +92,9 @@ No streaming scenario failed after its behaviour was implemented.
   reports a throwing generator", "a mid-stream error with an error callback prints nothing", "an unhandled error before
   the first write reaches the Asena error handler", "an error callback that throws before the first write answers the
   default 500").
+- Why it matters to a third-party author: whether an unhandled stream error must reach the logger, the error handler
+  or only the console is undefined, so the same application failure is visible in one deployment's logs and missing
+  from another's.
 - Proposed change: state in the doc comment that an unhandled stream error ends the stream and is reported by the
   adapter, without fixing the channel.
 - Status: confirmed.
@@ -103,6 +110,9 @@ No streaming scenario failed after its behaviour was implemented.
 - Evidence: coverage table in `docs/suite-evaluation.md` section 7; `test/unit/stream/stream.test.ts` covers the
   error paths and `closed`; a late `onAbort`, `pipe()` of `ArrayBuffer` / `DataView` chunks and a `pipe()` cut short
   by `close()` are covered by no test in this repo either.
+- Why it matters to a third-party author: a stream that fails before its first write (a database query that throws)
+  is the most common streaming error, and an adapter that sends it to the runtime's error page instead of the
+  application's error handler passes the whole streaming area.
 - Proposed change: `P1.streaming.019`, an SSE callback that throws before its first write with an `onError` handler
   registered; expect the handler's answer with its own status and content type, not `text/event-stream`.
 - Status: confirmed.

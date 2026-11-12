@@ -214,6 +214,33 @@ describe('ElysiaWebsocketAdapter on .ws()', () => {
     expect(service.opened[0].data.values).toEqual({ user: 'ada' });
   });
 
+  it('getWebSocketValue in a later upgrade middleware reads what an earlier one set', async () => {
+    const read: unknown[] = [];
+    const service = namespaced(new Recorder(), 'readback');
+    const app = await startWs({
+      mounts: [
+        {
+          service,
+          middlewares: [
+            middleware(async (ctx, next) => {
+              ctx.setWebSocketValue({ user: 'ada' });
+              await next();
+            }),
+            middleware(async (ctx, next) => {
+              read.push(ctx.getWebSocketValue());
+              await next();
+            }),
+          ],
+        },
+      ],
+    });
+
+    await app.connect('/readback');
+    await waitFor(() => service.opened.length === 1);
+
+    expect(read).toEqual([{ user: 'ada' }]);
+  });
+
   it('[B39] answers an upgrade to an unregistered namespace and a plain GET on a WebSocket path with 404', async () => {
     const service = namespaced(new Recorder(), 'known');
     const app = await startWs({ mounts: [{ service }] });
@@ -339,6 +366,37 @@ describe('ElysiaWebsocketAdapter transport and shutdown', () => {
     expect((await client.closed).code).toBe(1001);
     expect(destroyed).toBe(1);
     await waitFor(() => service.closes.length === 1);
+  });
+
+  it('a socket whose close() throws during stop(true) is logged, and the other sockets and the transport still close', async () => {
+    const { logger, entries } = recordingLogger();
+    let destroyed = 0;
+    const service = namespaced(new Recorder(), 'throwing-close');
+    const app = await startWs({
+      mounts: [{ service }],
+      logger,
+      transport: {
+        publish: () => {},
+        publishRemote: () => {},
+        destroy: async () => {
+          destroyed += 1;
+        },
+      },
+    });
+    await app.connect('/throwing-close');
+    const second = await app.connect('/throwing-close');
+
+    await waitFor(() => service.opened.length === 2);
+    service.opened[0].close = () => {
+      throw new Error('close failed');
+    };
+    await withTimeout(app.adapter.stop(true), 2000, 'stop(true)');
+
+    expect((await second.closed).code).toBe(1001);
+    expect(destroyed).toBe(1);
+    expect(
+      entries.filter((entry) => entry.level === 'error' && entry.message.includes('closing a socket during shutdown')),
+    ).toHaveLength(1);
   });
 
   it('settles shutdown within its bound when transport.destroy() never settles', async () => {

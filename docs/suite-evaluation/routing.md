@@ -73,5 +73,7 @@ wrapper's `routePattern` reads `context.route`, which Elysia leaves unset on the
   adds the slash (`normalizeLeadingSlash` in `lib/ElysiaAdapter.ts`), untested by the suite.
 - Evidence: `grep -rn unslashed dist/areas` finds nothing; the flag is only in `dist/capabilities.js` and
   `dist/descriptor.d.ts`.
+- Why it matters to a third-party author: the descriptor asks the author to declare a behaviour that nothing then
+  checks, so a wrong declaration (or a router that silently drops `@Controller('plain')` routes) passes.
 - Proposed change: a scenario with `@Controller('plain')` asserting `/plain/y` answers, gated by the divergence flag.
 - Status: confirmed.

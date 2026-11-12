@@ -266,6 +266,29 @@ describe('the middleware bridge', () => {
     expect([nothing.status, nothing.headers.get('x-seen'), await nothing.text()]).toEqual([200, '200', '']);
   });
 
+  it('answers with the Response a middleware assigns to ctx.res after next(), and the outer middleware sees it', async () => {
+    const seen: string[] = [];
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(
+        route('GET', '/assigned', (ctx) => ctx.send('original'), {
+          middlewares: [
+            middleware(async (ctx: AsenaContext<any, any>, next) => {
+              await next();
+              seen.push(await ctx.res.clone().text());
+            }),
+            middleware(async (ctx: AsenaContext<any, any>, next) => {
+              await next();
+              ctx.res = new Response('assigned', { status: 202 });
+            }),
+          ],
+        }),
+      );
+    });
+    const response = await app.fetch('/assigned');
+
+    expect([response.status, await response.text(), seen]).toEqual([202, 'assigned', ['assigned']]);
+  });
+
   it('gives res before next() a placeholder whose headers reach the answer on every exit path', async () => {
     const seen: unknown[] = [];
     const app = await startAdapter((adapter) => {

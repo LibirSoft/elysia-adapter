@@ -25,7 +25,7 @@ WP-07; `.020` passed on the first full run of the WebSocket stage.
 
 ## Findings
 
-### SE-harness-01 (WRONG-REASON, hypothesis)
+### SE-harness-01 (WRONG-REASON)
 
 - Observation: `.001`-`.004`, `.010`, `.012`, `.013` and `.030` passed on the stage 1 skeleton, before the adapter had
   a middleware bridge, an error glue or a context surface beyond `send`, `getParam` and `getBody`. They exercise core's
@@ -35,6 +35,8 @@ WP-07; `.020` passed on the first full run of the WebSocket stage.
   harness scenario, and that was `.020`, the only one that uses `dispatch: 'socket'`
   (`dist/areas/harness/scenarios.js:273-280`). None of the eight changed under any probe. They catch what breaks every
   scenario (no route served at all), not a harness-specific adapter behaviour.
+- Why it matters to a third-party author: the harness pass count suggests eight adapter behaviours are verified when
+  they say little beyond "routes are served"; an author reading the scoreboard overestimates the adapter's coverage.
 - Proposed change: none needed for coverage (the other areas carry the adapter behaviour); the README could say that
   the harness area checks core's harness wiring on top of the adapter.
 - Status: confirmed for the probes run (WRONG-REASON in the sense that the scenarios name the harness, which is core's).

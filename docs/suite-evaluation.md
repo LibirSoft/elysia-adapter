@@ -25,7 +25,7 @@ middleware onion, errors, not-found, validation, streaming and WebSockets - ends
 - 36 mutation probes on green behaviour: **27 caught** by the conformance run, **8 not caught**, 1 n/a. Of the 8,
   one (M31, Elysia's `standardHostname` default) was not caught by this repo's own tests either until stage 8 added
   one; one (M35, the safety-net drain) is caught by nothing because no leaking exit path exists.
-- The conformance run alone covers 92.78 % of the lines of `lib/` (99.03 % with this repo's unit tests); the largest
+- The conformance run alone covers 92.78 % of the lines of `lib/` (99.09 % with this repo's unit tests); the largest
   gap is the whole legacy validator path behind `optional.zodValidator: false` (19.67 % of `legacy.ts`).
 - 65 findings, counted by their first type: 32 `GAP`, 14 `DOC`, 8 `ELYSIA-LIMIT`, 5 `OVERSPEC`, 2 `WRONG-REASON`,
   2 `MESSAGE` and 2 positive notes; 5 entries carry a second type (section 6).
@@ -127,7 +127,9 @@ where the checkpoint did not record them.
 | WP-13 merged, ledger final, run 1 / 2 / 3 | `61a4a85` | 256 | 232 | 9 | 15 | 0 | 3.92 / 3.90 / 3.92 s |
 | WP-14 after the dead-code removal and new tests, run 4 / 5 / 6 | `009e1fd` | 256 | 232 | 9 | 15 | 0 | 3.92 / 3.86 / 3.88 s |
 
-Stages 4-7 ran on parallel branches from stage 2's result, so their pass counts each add to 162, not to each other.
+Stages 4-7 ran on parallel branches, so each row counts its own stage's passes on top of the branch's base, not on
+top of the other stages. Stages 4-6 started from stage 2's result (162): static 162 + 16 = 178, streaming 162 + 18 =
+180, WebSocket 162 + 24 = 186. Stage 7 started after the static merge (`db9dfe1`, 178): built-ins 178 + 11 = 189.
 Merged: 162 + 16 (static) + 18 (streaming) + 24 (WebSocket and `harness.020`) + 11 (built-ins and `smoke.004`) +
 `builtins.003`, which needed both streaming and the built-ins = 232.
 
@@ -188,7 +190,8 @@ What goes unverified for this adapter because of the reds: the six remaining ord
 - Wall time: 3.86-3.92 s for 256 scenarios over six runs; in run 1 the scenarios' own times add up to 3.89 s. Ten scenarios
   take over 100 ms, all green and all waiting inside the scenario: `builtins.013` (508 ms, a refill interval),
   `websocket.031` (506 ms, proving that no adapter ping arrives), `websocket.020`, `.021`, `.023`, `.025` (about
-  305 ms each), `websocket.003`, `.041` (about 204 ms). No scenario reaches a timeout; every red fails in under 20 ms.
+  305 ms each), `websocket.003`, `.041` (about 204 ms), `websocket.033` (114 ms, waiting for a drain) and `.030`
+  (106 ms, a heartbeat interval). No scenario reaches a timeout; every red fails in under 20 ms.
 - Determinism: six identical runs in stage 8 (same pass / skip / fail sets), as in stage 1; the ledger
   has no flaky allowance and none was needed.
 - Containment: no final run prints "Unhandled error between tests". Across the 37 mutation probes (section 7) every
@@ -222,7 +225,7 @@ What goes unverified for this adapter because of the reds: the six remaining ord
 | SE-context-03 | ELYSIA-LIMIT | context | a JSON-looking cookie is re-serialised, not returned as sent |
 | SE-context-04 | GAP, DOC | context | no answer is pinned for a handler that returns nothing (M30, C15) |
 | SE-context-05 | GAP | context | cookies in a global middleware on an unmatched path are untested (D13) |
-| SE-context-06 | GAP | context | `getWebSocketValue()` and assigning `ctx.res` are never used |
+| SE-context-06 | GAP | context | no scenario uses `getWebSocketValue()` or assigns `ctx.res` |
 | SE-context-07 | OVERSPEC | context | fixtures read `req.url`, `res.status` although `R` / `S` are adapter types (C14) |
 | SE-middleware-01 | GAP | middleware | a middleware that neither calls `next()` nor answers has no scenario |
 | SE-middleware-02 | GAP | middleware | `override: true` has no scenario (C11) |
@@ -342,7 +345,7 @@ Totals: 27 caught, 8 not caught, 1 n/a. Notes:
 ### Coverage by conformance alone
 
 `bun test test/conformance.test.ts --coverage` at the end of stage 8: 92.40 % of functions, 92.78 % of lines of
-`lib/` (`bun test --coverage`, unit tests included: 98.05 % / 99.03 %). Files at 100 % are left out.
+`lib/` (`bun test --coverage`, unit tests included: 98.23 % / 99.09 % after the stage 8 review's three tests). Files at 100 % are left out.
 
 | File | Lines | Uncovered (conformance alone) | Classification |
 | --- | --- | --- | --- |
@@ -362,8 +365,7 @@ Totals: 27 caught, 8 not caught, 1 n/a. Notes:
 
 Dead code found and deleted: the wrapper's `setValidated` / `completeValidatedInput` (core's `ContractInputContext`,
 used only by `prepareContextValidation`, which this adapter does not call), commit `f160c2b`. Lines no test reaches
-at all after stage 8 (`bun test --coverage`): `getWebSocketValue`, the `res` setter, a namespace-less service, a
-throwing socket `close()`, the error glue's last-resort fallbacks, the handler glue without a stream-failure callback,
+at all after stage 8 (`bun test --coverage`): a namespace-less service, the error glue's last-resort fallbacks, the handler glue without a stream-failure callback,
 a late `onAbort`, an abort listener that throws synchronously, `pipe()` of `ArrayBuffer` / `DataView` chunks or after
 `close()`, the contract issue fallback and a `TransformDecodeError` without an inner error in the per-request legacy
 check; all defence or listed under a GAP above.

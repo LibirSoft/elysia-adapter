@@ -47,6 +47,8 @@ The two reds are the HTML trailing-slash ids `.021` / `.022` (SE-static-01). Eve
 - Observation: `.024` matches the boot error text `/HTML route collision/`. The phrase is the first-party adapters'
   message; the contract does not name it. This adapter adopted it.
 - Evidence: `dist/areas/static/scenarios.js` (`P1.static.024`).
+- Why it matters to a third-party author: an adapter that detects the collision correctly but words its error
+  differently is red, and the only way to the expected text is a first-party adapter's source.
 - Proposed change: document the message in `registerHTMLRoute`'s doc comment, or assert only that the boot fails and
   names the path.
 - Status: confirmed.
@@ -115,6 +117,8 @@ hook; the `override` semantics were then taken from the hono reference adapter (
   `endsWith('/hello.txt')`, which the rewritten request path and the file path under the root both satisfy. This
   adapter passes the file path under the root (`join(root, rewritten)`).
 - Evidence: `dist/areas/static/scenarios.js` (`P1.static.004`, `.005`, `.012`, `.016`).
+- Why it matters to a third-party author: an application hook that logs, counts or re-reads the file gets a URL path
+  on one adapter and a file-system path on another, and the suite accepts both.
 - Proposed change: document the argument, then assert it exactly.
 - Status: confirmed.
 
@@ -125,6 +129,9 @@ hook; the `override` semantics were then taken from the hono reference adapter (
   path. Under the conformance run that branch never executes (`lib/static/index.ts` line 92 uncovered).
 - Evidence: coverage table in `docs/suite-evaluation.md` section 7; `test/unit/static/static.test.ts` ("answers a file
   it cannot read with 403 through the error chain", skipped under uid 0).
+- Why it matters to a third-party author: a file with the wrong owner after a deploy is a routine accident; on a
+  framework like Elysia it answers Bun's development error page (with a stack) instead of the application's error
+  chain, and the suite would not show it.
 - Proposed change: a fixture file made mode 000 at run time; expect 403 (or the contract's answer) and no HTML error
   page. It cannot run as root.
 - Status: confirmed.

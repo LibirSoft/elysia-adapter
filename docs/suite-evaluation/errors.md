@@ -52,6 +52,9 @@ default 500.
 - Observation: no scenario's error handler answers with status 200 (seed C8). An adapter that lets Elysia rewrite the
   answer to 500 (B24) passes every errors scenario, because every fixture answers with a non-200 status.
 - Evidence: `test/unit/errors/errors.test.ts` ("keeps a 200 the error handler answers with (B24)").
+- Why it matters to a third-party author: an error handler that recovers (a fallback value, a cached answer) is a
+  normal application pattern, and a framework that treats "we are in the error path" as "the status is 5xx" silently
+  turns every such recovery into a 500.
 - Proposed change: `P1.errors.016`, an `onError` that answers `200` with a body; assert status and body.
 - Status: confirmed. Mutation probe M05 (the glue no longer sets `set.status`) changed no conformance outcome; the
   unit test above catches it.
@@ -62,6 +65,8 @@ default 500.
   with the same body) changed no conformance outcome: the scenarios parse the body as JSON whatever its content type.
 - Evidence: M01 in `docs/suite-evaluation.md` section 7; caught only by `test/unit/static/static.test.ts` ("answers a
   missing file with the JSON 404 ...").
+- Why it matters to a third-party author: clients that branch on `content-type` (most HTTP client libraries do before
+  parsing) treat a JSON body labelled `text/plain` as text, so an adapter can break them while passing the suite.
 - Proposed change: assert `content-type` `application/json` wherever a scenario asserts the default 404 body.
 - Status: confirmed.
 
@@ -72,6 +77,8 @@ default 500.
   asserted across several areas (M02 fails 12 scenarios, M10 two).
 - Evidence: the conformance README has no default-answer section (`grep -n "Not Found\|403" README.md` finds nothing);
   M02, M10 in section 7.
+- Why it matters to a third-party author: the exact bodies and statuses are learned one red at a time from assertion
+  diffs, across several areas, instead of being implemented once from a table.
 - Proposed change: a "default answers" table in the README.
 - Status: confirmed.
 
@@ -83,6 +90,9 @@ default 500.
   (a `meta.status` different from the answer) 11, so the rules are well pinned, but an author learns them from the
   failures.
 - Evidence: M03, M04 in section 7; `SE-exceptions-01` for the debug line.
+- Why it matters to a third-party author: about a dozen scenarios fail on a log line that the author has no
+  specification for, and the diff (an entries array) does not say which of level, argument position or `meta.status`
+  is wrong.
 - Proposed change: document the log line's shape in the README's errors section.
 - Status: confirmed.
 
@@ -94,5 +104,8 @@ default 500.
   (`lib/pipeline/bridge.ts` lines 180-184 uncovered).
 - Evidence: coverage table in section 7; `test/unit/errors/errors.test.ts` ("runs the route middlewares after the
   globals before answering a malformed JSON body").
+- Why it matters to a third-party author: in most frameworks body parsing fails before any per-route hook runs, so
+  an authentication guard is skipped and an unauthenticated client learns the route exists and gets a 400 instead
+  of the 401; nothing in the suite asks the adapter to prevent that.
 - Proposed change: a guard route middleware answering 401, a malformed JSON body; expect 401 and the guard to have run.
 - Status: confirmed.

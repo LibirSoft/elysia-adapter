@@ -41,6 +41,8 @@ pass through the carrier error; the run now reports no Bun errors.
   `P1.exceptions.026` requires exactly one debug entry; core writes it, so an adapter that also logs fails.
 - Evidence: `dist/areas/exceptions/scenarios.js:525`; `@asenajs/asena` `PrepareExceptionHandlerService`
   (`this.logger.debug?.('@Catch handler ... answered:', error)`).
+- Why it matters to a third-party author: logging an answered error is a natural adapter choice, and the red it causes
+  (`["debug", "debug"]`) is resolved only by reading core's source.
 - Proposed change: one README line under the exceptions area: "core logs a `@Catch` answer at debug; the adapter
   logs only when it answers itself".
 - Status: confirmed.
@@ -49,8 +51,13 @@ pass through the carrier error; the run now reports no Bun errors.
 
 - Observation: `P1.exceptions.033.null` / `.undefined` catch Elysia's nullish-throw crash, and the failure is readable:
   the scenario names the thrown kind in its title and times out with its own label instead of hanging the run.
-- Status: confirmed. Mutation probe M36 (nullish throws no longer carried) fails exactly these two scenarios and
-  nothing after them.
+- Evidence: stage 1 baseline (two Bun "unhandled error between tests" attributed to these scenarios, history table in
+  `docs/suite-evaluation.md`); mutation probe M36 (nullish throws no longer carried) fails exactly these two
+  scenarios and nothing after them.
+- Why it matters to a third-party author: a framework that crashes on `throw null` is common, and these scenarios
+  name it at L1 instead of leaving a stray process error.
+- Proposed change: none; kept as a model for other areas' failure output.
+- Status: confirmed.
 
 ### SE-exceptions-03 (GAP)
 
@@ -58,5 +65,8 @@ pass through the carrier error; the run now reports no Bun errors.
   never runs under the conformance run (`lib/pipeline/errorGlue.ts` lines 79-80 uncovered), and an adapter that let the
   throw escape the hook would reach Bun's error page (B42) unnoticed.
 - Evidence: coverage table in `docs/suite-evaluation.md` section 7; `test/unit/errors/errors.test.ts` covers it.
+- Why it matters to a third-party author: a `@NotFound` handler runs on every stray request, bots included; if its
+  throw escapes, every such request gets the framework's own error page (with a stack in development) instead of a
+  404.
 - Proposed change: a `@NotFound` handler that throws; expect the default 404 and one error log entry.
 - Status: confirmed.

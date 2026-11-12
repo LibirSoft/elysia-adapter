@@ -61,6 +61,8 @@ global middleware must see `input` throw (`.031`).
 - Observation: no scenario sends more than one issue, a numeric index or a dotted key. An adapter that reads Elysia's
   `.all` (dot-joined paths, a second `validate` call) or only `.valueError` (the first issue) would pass `.021`.
 - Evidence: `test/unit/contract/contract.test.ts` ("keeps every issue with its raw path").
+- Why it matters to a third-party author: form UIs map issues to fields by path; an adapter that reports one issue or
+  joins `['list', 0]` into `'list.0'` breaks every client that highlights fields, and the suite stays green.
 - Proposed change: extend `.021` with a schema that reports two issues, one at `['list', 0]` and one at `['x.y']`.
 - Status: confirmed.
 
@@ -72,6 +74,9 @@ global middleware must see `input` throw (`.031`).
   near it, is zod-gated and covers the legacy validator. The user documentation ("What the Handler Sees") promises the
   validated output, and `updateById(id, await ctx.getBody())` is the mass-assignment sink it warns about.
 - Evidence: `test/unit/contract/contract.test.ts` ("gives getBody() and getParseBody() the validated output").
+- Why it matters to a third-party author: it is a security property: an adapter that hands the raw body lets a client
+  set fields the schema strips (owner, role) through any handler that passes `getBody()` on, and nothing in the
+  suite fails.
 - Proposed change: a contract scenario whose body and form schemas drop a key, asserting that `getBody()` and
   `getParseBody()` equal `ctx.input.body` / `ctx.input.form`.
 - Status: confirmed.
@@ -82,6 +87,9 @@ global middleware must see `input` throw (`.031`).
   with a media type the framework leaves unread (`application/xml`), passed this adapter's first implementation as an
   absent body: the schema validated `undefined` and a pass-through schema answered 200.
 - Evidence: `test/unit/contract/contract.test.ts` ("answers 415 for a non-empty body Elysia left unparsed").
+- Why it matters to a third-party author: a client that forgets the content type gets a 200 for a body the handler
+  never saw, so the request is silently ignored instead of rejected; frameworks differ in which types they parse, so
+  every adapter has its own unparsed set.
 - Proposed change: extend the contract body-rule scenario with an untyped body and an `application/xml` body, both
   expecting 415.
 - Status: confirmed.
@@ -99,6 +107,9 @@ global middleware must see `input` throw (`.031`).
 - Evidence: `test/unit/elysia/validation.test.ts` ("[B35] a Standard Schema query switches Elysia to a parser ...");
   `test/unit/contract/contract.test.ts` ("on a route with a query contract, reads the query as Elysia's Standard
   Schema parser shaped it"); `node_modules/elysia/dist/compose.mjs:968`, `parse-query.mjs:42-90`.
+- Why it matters to a third-party author: a search box value with a comma, or a filter written as `[...]`, answers
+  400 on one adapter and 200 on another, and adding a `query` contract to a route changes what `getQuery()` returns
+  there.
 - Proposed change: a contract scenario with `?q=a,b` and `?q=[1]` against a string schema, and `getQuery` on that
   route.
 - Status: confirmed.
@@ -114,6 +125,9 @@ global middleware must see `input` throw (`.031`).
 - Evidence: `test/unit/elysia/validation.test.ts` ("[B35] a body schema on a GET or HEAD route is never
   validated"); `test/unit/contract/contract.test.ts` ("rejects at registration a GET or HEAD route that declares a
   body or form contract"); `node_modules/elysia/dist/compose.mjs:262`.
+- Why it matters to a third-party author: a framework that skips body validation on GET makes a required schema a
+  no-op without an error, so a handler trusts `ctx.input.body` that was never checked; the adapter has to notice and
+  refuse the route itself.
 - Proposed change: a contract scenario with a required body schema on a GET route, expecting the 400 core's rule
   gives; the contract doc comments could also say whether a body contract on GET is allowed at all.
 - Status: confirmed.

@@ -50,6 +50,9 @@ No lifecycle scenario failed after its behaviour was implemented.
 - Observation: no scenario starts a second adapter on a port already in use. With Elysia's default `reusePort: true`
   the second `listen()` succeeds silently and both servers share the port (B19).
 - Evidence: `test/unit/lifecycle/lifecycle.test.ts` ("starts a second adapter on a taken port").
+- Why it matters to a third-party author: a deploy that starts the new process before the old one has stopped, or a
+  second instance started by mistake, serves half the traffic from stale code with no error anywhere; whether the
+  adapter must fail loudly is something the author cannot learn from the suite.
 - Proposed change: a lifecycle scenario that boots two apps on one explicit port and states which outcome the contract
   wants (an error, or documented sharing).
 - Status: confirmed.
@@ -59,6 +62,9 @@ No lifecycle scenario failed after its behaviour was implemented.
 - Observation: no scenario counts process-level listeners across start / stop cycles; Elysia's `listen()` leaks one
   `beforeExit` listener per call (B16).
 - Evidence: `test/unit/elysia/listen-leak.test.ts`, `test/unit/lifecycle/lifecycle.test.ts`.
+- Why it matters to a third-party author: test suites and hot reload restart the app many times in one process; a
+  leaked listener per start ends in Node's `MaxListenersExceededWarning` and keeps each stopped app reachable from
+  `process`, and the conformance run itself (one app per scenario) never reports it.
 - Proposed change: a lifecycle scenario that restarts an app N times and compares `process.listenerCount` for
   `beforeExit`, `exit`, `SIGINT`, `SIGTERM`.
 - Status: confirmed.
@@ -70,6 +76,8 @@ No lifecycle scenario failed after its behaviour was implemented.
   `Elysia isn't running ...` and a stack through `console.log`, B17) changed no conformance outcome.
 - Evidence: M34 in `docs/suite-evaluation.md` section 7; `dist/areas/lifecycle/scenarios.js:389-396`;
   `test/unit/lifecycle/lifecycle.test.ts` ("prints nothing for stop() before start() and for a second stop() (B17)").
+- Why it matters to a third-party author: a second `stop()` is common (a signal handler plus a test teardown), and a
+  framework that prints a stack for it fills production logs with a false error the suite calls a pass.
 - Proposed change: spy on `console.log` / `console.error` in `.042` and expect no call.
 - Status: confirmed.
 
@@ -80,6 +88,8 @@ No lifecycle scenario failed after its behaviour was implemented.
   it lists `recordCalls` only among the helpers.
 - Evidence: `dist/areas/lifecycle/scenarios.js` (`recordCalls`); README line 207. Not encountered: this adapter has
   no `#private` member (plan rule 10).
+- Why it matters to a third-party author: `#private` is the idiomatic choice in modern TypeScript, and the resulting
+  `TypeError` ("Cannot read private member") points at the adapter's own code, not at the suite's `Proxy`.
 - Proposed change: one README line: "the lifecycle area wraps the adapter in a `Proxy`; do not use `#private`".
 - Status: confirmed (from the sources).
 
@@ -87,5 +97,10 @@ No lifecycle scenario failed after its behaviour was implemented.
 
 - Observation: `attachDevtools` is an optional contract member with neither a capability flag nor a scenario
   (`grep -rn attachDevtools dist` finds nothing). This adapter does not implement it (plan Q5).
+- Evidence: `attachDevtools?(bus)` in `@asenajs/asena` `dist/lib/adapter/AsenaAdapter.d.ts:139`, called from
+  `AsenaServer`; no match in the conformance package's `dist/`; no match in this repo's `lib/`.
+- Why it matters to a third-party author: an optional member with no flag and no scenario leaves open whether a
+  conforming adapter must implement it; an author either skips it without knowing what breaks, or implements it
+  with nothing to check against.
 - Proposed change: an `optional.devtools` flag with one scenario, or a README line saying it is out of scope.
 - Status: confirmed.
