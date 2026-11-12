@@ -4,6 +4,7 @@ import type { GlobalMiddlewareRouteConfig } from '@asenajs/asena/server/config';
 import { shouldApplyMiddleware } from '@asenajs/asena/utils';
 import { type Context as ElysiaContext, status } from 'elysia';
 import { carried } from '../errors';
+import { isPendingStream, MISPLACED_STREAM_MESSAGE } from '../stream';
 import { type RouteTable, wrapperOf } from './routes';
 import { peekState, type Runner, stateOf } from './state';
 
@@ -30,6 +31,7 @@ export const forbidden = (): Response => new Response('Forbidden', { status: 403
 
 function shortCircuitResponse(value: unknown): Response {
   if (value === false) return forbidden();
+  if (isPendingStream(value)) throw new Error(MISPLACED_STREAM_MESSAGE);
   if (value instanceof Response) return value;
 
   throw new Error(
@@ -89,6 +91,7 @@ export async function unwind(context: ElysiaContext, response: Response): Promis
 
     const returned = await frame.done;
 
+    if (isPendingStream(returned)) throw new Error(MISPLACED_STREAM_MESSAGE);
     if (returned instanceof Response) state.res = returned;
   }
 

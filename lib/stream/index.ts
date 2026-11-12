@@ -22,7 +22,18 @@ const HEADERS: Record<StreamKind, Record<string, string>> = {
   sse: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' },
 };
 
-const streams = new WeakMap<Response, AsyncGenerator<StreamChunk>>();
+export type EarlyFailure = (error: unknown) => Promise<Response>;
+
+type StreamGenerator = AsyncGenerator<StreamChunk, Response | undefined>;
+
+const streams = new WeakMap<Response, (fail?: EarlyFailure) => StreamGenerator>();
+
+export const MISPLACED_STREAM_MESSAGE =
+  'ElysiaAdapter: stream(), streamText() and streamSSE() can be returned only from a route handler';
+
+export function isPendingStream(value: unknown): value is Response {
+  return value instanceof Response && streams.has(value);
+}
 
 export function createStream(
   kind: StreamKind,
@@ -34,24 +45,27 @@ export function createStream(
   const placeholder = new Response(null, { status: 200, headers: HEADERS[kind] });
   const run = AsyncLocalStorage.snapshot();
 
-  streams.set(
-    placeholder,
-    generate(writer, deps.request.signal, (outcome) =>
-      run(() => produce(writer, callback as StreamCallback, onError as StreamErrorCallback | undefined, outcome)),
+  streams.set(placeholder, (fail) =>
+    generate(
+      writer,
+      deps.request.signal,
+      (outcome) =>
+        run(() => produce(writer, callback as StreamCallback, onError as StreamErrorCallback | undefined, outcome)),
+      fail,
     ),
   );
 
   return placeholder;
 }
 
-export function takeStream(response: unknown): AsyncGenerator<unknown> | undefined {
+export function takeStream(response: unknown, fail?: EarlyFailure): StreamGenerator | undefined {
   if (!(response instanceof Response)) return undefined;
 
   const stream = streams.get(response);
 
   streams.delete(response);
 
-  return stream;
+  return stream?.(fail);
 }
 
 interface Outcome {
@@ -84,9 +98,11 @@ async function* generate(
   writer: QueueStreamWriter,
   signal: AbortSignal,
   start: (outcome: Outcome) => Promise<void>,
-): AsyncGenerator<StreamChunk> {
+  fail: EarlyFailure | undefined,
+): StreamGenerator {
   const abort = () => writer.abort();
   const outcome: Outcome = {};
+  let yielded = false;
 
   if (signal.aborted) writer.abort();
   else signal.addEventListener('abort', abort, { once: true });
@@ -99,10 +115,16 @@ async function* generate(
 
       if (chunk === END) break;
 
+      yielded = true;
       yield chunk;
     }
 
-    if (outcome.failure && !writer.aborted) throw outcome.failure.error;
+    if (!outcome.failure || writer.aborted) return undefined;
+
+    // Elysia awaits the first next() outside its own try/catch: a rejection there reaches Bun's error page (B42).
+    if (!yielded && fail) return await fail(outcome.failure.error);
+
+    throw outcome.failure.error;
   } finally {
     signal.removeEventListener('abort', abort);
     writer.abort();

@@ -21,7 +21,7 @@ All 18 passed on the first full run after the bridge landed; no scenario needed 
 | raw `write` on an SSE writer | E2 | as above | strings are encoded to bytes on an SSE writer | Elysia wraps every string chunk of an event stream in `data:` (`test/unit/elysia/stream.test.ts`) | - |
 | backpressure | E2 | Elysia pulls the generator from its `ReadableStream.pull` | `write()` resolves when the generator takes the chunk | - | - |
 | client abort, `onAbort`, `aborted` | E2 | Elysia's `request.signal` abort listener; the generator's `finally` for a cancel at a `yield` (B37) | the writer listens to `request.signal` too | `return()` queues behind a pending `next()`, so a generator waiting for the next write never reaches `finally` (`test/unit/elysia/stream.test.ts`) | - |
-| error callback | E2 | a throw inside the generator: `console.warn`, stream closed, partial body kept (B37) | the bridge runs the callback's `onError`; only an unhandled error (no `onError`, or `onError` throws) is rethrown into the generator, so Elysia reports it | Elysia would print every error and never call `onError` | - |
+| error callback | E2 | a throw inside the generator: `console.warn`, stream closed, partial body kept (B37) | the bridge runs the callback's `onError`; an unhandled error (no `onError`, or `onError` throws) after the first chunk is rethrown into the generator, so Elysia reports it; one before the first chunk ends the generator with the error glue's answer (Asena `ErrorHandler` or the logged default) | Elysia would print every error and never call `onError`; a rejection of the first `next()` escapes Elysia's handler and reaches Bun's error page (B42) | - |
 
 ## First-failure log
 
@@ -80,10 +80,14 @@ No streaming scenario failed after its behaviour was implemented.
 ### SE-streaming-05 (DOC)
 
 - Observation: the contract does not say what happens to an error thrown by a stream callback without an error
-  callback, or by the error callback itself. This adapter lets Elysia report it as it reports any throwing generator
-  (`console.warn`, stream closed, partial body kept); ergenecore `console.error`s it (L5, `ErgenecoreContextWrapper.runStreamCallback`).
+  callback, or by the error callback itself. After the first chunk this adapter lets Elysia report it as it reports any
+  throwing generator (`console.warn`, stream closed, partial body kept). Before the first chunk nothing is sent yet, so
+  the error goes through the error path instead: the Asena `ErrorHandler` answers, or the default 500 is answered and
+  logged. Ergenecore `console.error`s it (L5, `ErgenecoreContextWrapper.runStreamCallback`).
 - Evidence: `test/unit/stream/stream.test.ts` ("a mid-stream error without an error callback is reported the way Elysia
-  reports a throwing generator", "a mid-stream error with an error callback prints nothing").
+  reports a throwing generator", "a mid-stream error with an error callback prints nothing", "an unhandled error before
+  the first write reaches the Asena error handler", "an error callback that throws before the first write answers the
+  default 500").
 - Proposed change: state in the doc comment that an unhandled stream error ends the stream and is reported by the
   adapter, without fixing the channel.
 - Status: confirmed.
@@ -95,8 +99,18 @@ No streaming scenario failed after its behaviour was implemented.
 - `onAbort` registered after the abort runs at once; a listener's own error is dropped.
 - A non-`Error` thrown by the callback reaches the error callback as an `Error` whose `cause` is the thrown value.
 - An explicit `close()` ends the response at once, also while the callback keeps running.
+- A stream is answered only when a route handler returns it. One returned by an Asena `ErrorHandler`, by a middleware
+  short-circuit, or by a middleware after `next()` is refused: the callback never runs and the request takes the error
+  path with "can be returned only from a route handler" (the default 500, logged, for an `ErrorHandler`). Swapping the
+  placeholder in those places too would need the generator handed to Elysia from `derive`, `afterHandle` and `onError`,
+  none of which this stage measured; a silent empty 200 was the alternative. A middleware returning the handler's own
+  stream (`ctx.res`) after `next()` still streams it.
 
 ## Shared-file edits
 
 - `test/unit/lifecycle/seams.test.ts`: the expectation that `createStream` throws `(WP-10)` was removed, since the seam
   is now filled. `takeStream` keeps its "plain value" test there.
+- `lib/pipeline/handlerGlue.ts`, `lib/pipeline/errorGlue.ts`, `lib/ElysiaAdapter.ts` (review round 1): the handler glue
+  hands `takeStream` the error glue's answer for a failure before the first chunk (`answerStreamFailure`).
+- `lib/pipeline/bridge.ts`, `lib/pipeline/errorGlue.ts` (review round 1): a stream placeholder that never reached the
+  handler glue (`isPendingStream`) is refused in a middleware short-circuit, in the unwind and from an `ErrorHandler`.

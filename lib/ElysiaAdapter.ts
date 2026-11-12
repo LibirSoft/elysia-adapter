@@ -18,16 +18,19 @@ import { ELYSIA_ADAPTER_ID } from './constants';
 import type { Context } from './defaults/Context';
 import { ElysiaWebsocketAdapter } from './ElysiaWebsocketAdapter';
 import {
+  answerStreamFailure,
   createEntryHook,
   createErrorGlue,
   createHandlerGlue,
   createRequestEntry,
   createUnwindHook,
   drain,
+  type ErrorGlueDeps,
   type ErrorTranslator,
   type FeatureDeps,
   retainBody,
   RouteTable,
+  type StreamFailure,
   wrapperOf,
 } from './pipeline';
 import { createStaticHandler } from './static';
@@ -212,16 +215,17 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
       entryHooks: (middlewares) => middlewares.map((middleware) => createEntryHook(middleware, routes)),
     };
 
-    app.onError(
-      createErrorGlue({
-        logger: this.logger,
-        routes,
-        globals,
-        errorHandler: this.errorHandler,
-        notFoundHandler: this.notFoundHandler,
-        translators,
-      }),
-    );
+    const errorDeps: ErrorGlueDeps = {
+      logger: this.logger,
+      routes,
+      globals,
+      errorHandler: this.errorHandler,
+      notFoundHandler: this.notFoundHandler,
+      translators,
+    };
+    const streamFailure: StreamFailure = (error, context) => answerStreamFailure(error, context, errorDeps);
+
+    app.onError(createErrorGlue(errorDeps));
 
     for (const { path, bundle } of this.htmlRoutes) {
       app.get(path, bundle as never);
@@ -238,7 +242,7 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
     app.onAfterResponse({ as: 'global' }, drain);
 
     for (const route of this.routes) {
-      await this.mountRoute(app, route, routes, deps, translators);
+      await this.mountRoute(app, route, routes, deps, translators, streamFailure);
     }
 
     const websockets = this.websocketRoutes.length > 0;
@@ -269,6 +273,7 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
     routes: RouteTable,
     deps: FeatureDeps,
     translators: ErrorTranslator[],
+    streamFailure: StreamFailure,
   ): Promise<void> {
     const method = route.method.toUpperCase();
     const path = normalizeLeadingSlash(route.path);
@@ -300,7 +305,7 @@ export class ElysiaAdapter extends AsenaAdapter<Context, ValidationSchema> {
 
     const handler = route.staticServe
       ? createStaticHandler(route.staticServe, deps)
-      : createHandlerGlue(route.handler, routes, contract);
+      : createHandlerGlue(route.handler, routes, contract, streamFailure);
     const schemas = contract ? contractRouteSchemas(contract) : (legacy?.schemas ?? {});
 
     routes.add(method, path, entry);

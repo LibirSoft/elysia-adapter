@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { AsenaContext, AsenaSSEStreamWriter, AsenaStreamWriter } from '@asenajs/asena/adapter';
-import { middleware, route, startAdapter, stopAdapters } from '../support/adapter';
+import { middleware, recordingLogger, route, startAdapter, stopAdapters } from '../support/adapter';
 
 afterEach(stopAdapters);
 
@@ -471,5 +471,162 @@ describe('streaming on generators', () => {
     } finally {
       consoles.restore();
     }
+  });
+
+  it('an unhandled error before the first write reaches the Asena error handler, not Bun', async () => {
+    const seen: unknown[] = [];
+    const app = await startAdapter((adapter) => {
+      adapter.onError((error: Error) => {
+        seen.push(error);
+
+        return new Response(JSON.stringify({ handled: error.message }), {
+          status: 503,
+          headers: { 'content-type': 'application/json' },
+        });
+      });
+      adapter.registerRoute(
+        route('GET', '/early', (ctx: Ctx) =>
+          ctx.streamSSE(async () => {
+            throw new Error('early');
+          }),
+        ),
+      );
+    });
+
+    const response = await app.fetch('/early');
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get('content-type')).toBe('application/json');
+    expect(await response.json()).toEqual({ handled: 'early' });
+    expect((seen[0] as Error).message).toBe('early');
+  });
+
+  it('an error callback that throws before the first write answers the default 500 and is logged', async () => {
+    const { logger, entries } = recordingLogger();
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(
+        route('GET', '/early', (ctx: Ctx) =>
+          ctx.streamSSE(
+            async () => {
+              throw new Error('early');
+            },
+            async () => {
+              throw new Error('onError also throws');
+            },
+          ),
+        ),
+      );
+    }, logger);
+
+    const response = await app.fetch('/early');
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get('content-type')).toBe('application/json');
+    expect(await response.json()).toEqual({ error: 'Internal Server Error' });
+    expect(entries.map((entry) => [entry.level, entry.message])).toEqual([['error', 'ElysiaAdapter: request failed']]);
+    expect((entries[0]!.meta.error as Error).message).toBe('onError also throws');
+  });
+
+  it('a stream an error handler returns is refused loudly and its callback never runs', async () => {
+    const { logger, entries } = recordingLogger();
+    let ran = false;
+    const app = await startAdapter((adapter) => {
+      adapter.onError((_error: Error, ctx: Ctx) =>
+        ctx.streamSSE(async (s) => {
+          ran = true;
+          await s.writeSSE({ data: 'never' });
+        }),
+      );
+      adapter.registerRoute(
+        route('GET', '/throws', () => {
+          throw new Error('handler failed');
+        }),
+      );
+    }, logger);
+
+    const response = await app.fetch('/throws');
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: 'Internal Server Error' });
+    expect((entries[0]!.meta.handlerError as Error).message).toContain('only from a route handler');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(ran).toBe(false);
+  });
+
+  it('a stream a middleware short-circuits with is refused loudly and its callback never runs', async () => {
+    const { logger, entries } = recordingLogger();
+    let ran = false;
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(
+        route('GET', '/short', () => new Response('handler'), {
+          middlewares: [
+            middleware((ctx: Ctx) =>
+              ctx.stream(async (s) => {
+                ran = true;
+                await s.write('never');
+              }),
+            ),
+          ],
+        }),
+      );
+    }, logger);
+
+    const response = await app.fetch('/short');
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: 'Internal Server Error' });
+    expect((entries[0]!.meta.error as Error).message).toContain('only from a route handler');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(ran).toBe(false);
+  });
+
+  it('a stream a middleware returns after next() is refused loudly and its callback never runs', async () => {
+    const { logger, entries } = recordingLogger();
+    let ran = false;
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(
+        route('GET', '/after', () => new Response('handler'), {
+          middlewares: [
+            middleware(async (ctx: Ctx, next) => {
+              await next();
+
+              return ctx.stream(async (s) => {
+                ran = true;
+                await s.write('never');
+              });
+            }),
+          ],
+        }),
+      );
+    }, logger);
+
+    const response = await app.fetch('/after');
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: 'Internal Server Error' });
+    expect((entries[0]!.meta.error as Error).message).toContain('only from a route handler');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(ran).toBe(false);
+  });
+
+  it('a middleware returning the handler stream after next() still streams it', async () => {
+    const app = await startAdapter((adapter) => {
+      adapter.registerRoute(
+        route('GET', '/same', (ctx: Ctx) => ctx.streamText(async (s) => s.write('streamed')), {
+          middlewares: [
+            middleware(async (ctx: Ctx, next) => {
+              await next();
+
+              return ctx.res;
+            }),
+          ],
+        }),
+      );
+    });
+
+    const response = await app.fetch('/same');
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('streamed');
   });
 });
