@@ -23,7 +23,7 @@ Owner: stage 6 (WP-11). Also resolves `P1.harness.020` (a WebSocket upgrade over
 | Upgrade middlewares, `false` refuses with 403 | E2 | plugin `derive` hooks from the stage 2 bridge, `status(403, response)` short-circuit (B22) | `deps.entryHooks(route.middlewares)` | a ws `beforeHandle` runs twice per upgrade (`ws.test.ts`, B39) | - |
 | One `AsenaSocket` per connection | E2 | `ws.raw` is the Bun `ServerWebSocket`, `ws.raw.data.id` a stable 16-hex id | core `AsenaSocket(ws.raw, namespace, transport)` kept in a map by id, dropped on close | Elysia hands each event a new `ElysiaWS`, not a socket with Asena's surface | - |
 | Handler errors | E2 | Elysia catches a throwing handler and runs the onError hooks of the instance that declared `.ws()`, sending their return to the client; on a plugin that list is empty and the throw vanishes (`ws.test.ts`, B39) | the glue returns nothing, catches and logs through the adapter logger | without the glue a throw is either sent to the client as `{}` (a `Response` from the HTTP error glue serialised by `JSON.stringify`) or lost without a trace | - |
-| Text frames reach `onMessage` as strings | E2 | Elysia JSON-parses every text frame before any handler (B39) | `JSON.stringify` of a parsed value; strings and binary pass untouched | `ws.test.ts`: `42` -> number, `{"a": 1}` -> object, `"quoted"` -> `quoted` | replace `ws.raw.data.message` or `listen({ websocket: { message } })` to read the raw frame |
+| Text frames reach `onMessage` as strings, not always the bytes sent | E2 | Elysia JSON-parses text frames that start with `"`, `/`, `[` or `{`, and turns any other frame under 16 characters that `Number()` accepts into a number, `true` / `false` / `null` into their values (B39) | `JSON.stringify` of a parsed object or array, `String()` of a number, boolean or `null`; strings and binary pass untouched | `ws.test.ts`: `42` -> number, `{"a": 1}` -> object, `"quoted"` -> `quoted`; the value changes are SE-websocket-02 | replace `ws.raw.data.message` or `listen({ websocket: { message } })` to read the raw frame |
 | `onPing` / `onPong` payload | red | Elysia's Bun-level `websocket.ping(ws)` / `pong(ws)` forward only the socket (B39) | an empty `Buffer`, so the contract's `data: Buffer` type holds | `ws.test.ts`: the route's ping handler gets `undefined` | override `ping` / `pong` through `listen({ websocket })` |
 | `WSOptions` | E2 | `listen({ websocket })` is spread over Elysia's handlers (B14) | `sendPingStrategy` -> `sendPings`, `maxPayloadLimit` -> `maxPayloadLength`, the rest by name; heartbeat fields dropped | Asena's option names are not Bun's | - |
 | Heartbeat, `'adapter'` strategy | E2 | `ws.raw` for core's `startHeartbeat`, `sendPings: false` through `listen({ websocket })` | heartbeat started on open when `heartbeatInterval` is set, stopped on close and at shutdown | Elysia has no heartbeat | - |
@@ -60,22 +60,30 @@ Every other websocket scenario and `P1.harness.020` passed on the first full run
 
 ### SE-websocket-02 (GAP)
 
-- Observation: `onMessage` receives text frames that went through Elysia's JSON parse and the adapter's
-  `JSON.stringify`: ` 42` arrives as `42`, `"quoted"` as `quoted`, `{"a": 1}` as `{"a":1}`, `1e3` as `1000`. The
-  contract (`onMessage(ws, message: string | Buffer)`) hands the frame, not a normalised one. No scenario sends a text
+- Observation: `onMessage` receives text frames that went through Elysia's parse and the adapter's re-serialisation
+  (`JSON.stringify` for objects and arrays, `String()` for numbers, booleans and `null`). Formatting changes:
+  ` 42` arrives as `42`, `"quoted"` as `quoted`, `{"a": 1}` as `{"a":1}`, `1e3` as `1000`. Value changes, for plain
+  text that is not JSON: any frame under 16 characters that `Number()` accepts becomes a number first, so
+  `05321234567` (a phone number) arrives as `5321234567`, `0x1F` as `31`, `1.50` as `1.5`, `-0` as `0`, `+7` as `7`
+  (`elysia/dist/ws/index.mjs` l. 167-177, `parseNumericString` in `elysia/dist/utils.mjs` l. 432-445). The glue cannot
+  undo these: the original text is gone before the route's `message` handler runs. `Infinity` survives only because
+  the glue uses `String()` (`JSON.stringify(Infinity)` is `null`). The contract
+  (`onMessage(ws, message: string | Buffer)`) hands the frame, not a normalised one. No scenario sends a text
   frame whose bytes change under parse-and-stringify: the fixtures send `hello world`, `from-first`, `inherited`,
   `close-me`, `flood` and compact JSON commands built with `JSON.stringify` (`socket.json(...)`), which round-trip.
-- Evidence: `test/unit/websocket/websocket.test.ts` ("hands onMessage text frames as strings ...") pins the lossy
-  result; the ledger gate is green with it. Mutation probe: passing Elysia's parsed value through unrestored fails
+- Evidence: `test/unit/websocket/websocket.test.ts` ("hands onMessage text frames as strings ..." and "plain text
+  that Number() accepts reaches onMessage as Elysia converted it ...") pins the lossy result; the ledger gate is
+  green with it. Mutation probe: passing Elysia's parsed value through unrestored fails
   `.003`, `.004`, `.007`, `.011`, `.020`, `.021`, `.023`, `.025`, `.030`, `.031`, `.033`, `.042`, `.050`, so the suite
   catches a non-string message but not a changed string. Those 13 scenarios pass partly because the glue
   re-serialises: they depend on the fixture's `parseCommand`, which `JSON.parse`s the text again (`fixtures/sockets.js`
   l. 88-98).
 - Why it matters to a third-party author: an adapter on any framework that pre-parses frames passes the area while
-  corrupting user payloads (signed messages, hashes over the raw text, protocols with significant whitespace).
+  corrupting user payloads (signed messages, hashes over the raw text, protocols with significant whitespace) and
+  changing plain-text values (phone numbers with a leading zero, hex strings, decimal strings with trailing zeros).
 - Proposed change: `P1.websocket.008` "a text frame reaches onMessage byte for byte": send ` 42`, `"quoted"`,
-  `{"a": 1}`, `true` and a string with a trailing space; the fixture records `message` and the scenario expects each
-  unchanged.
+  `{"a": 1}`, `true`, a string with a trailing space, `05321234567`, `0x1F`, `1.50` and `Infinity`; the fixture
+  records `message` and the scenario expects each unchanged.
 - Status: confirmed.
 
 ### SE-websocket-03 (GAP)

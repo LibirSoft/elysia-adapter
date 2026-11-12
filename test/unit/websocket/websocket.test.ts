@@ -86,6 +86,20 @@ describe('ElysiaWebsocketAdapter on .ws()', () => {
     expect([...(service.messages[8] as Buffer)]).toEqual([0, 255, 7]);
   });
 
+  it('[B39] plain text that Number() accepts reaches onMessage as Elysia converted it; Infinity stays Infinity', async () => {
+    const service = namespaced(new Recorder(), 'numeric');
+    const app = await startWs({ mounts: [{ service }] });
+    const client = await app.connect('/numeric');
+
+    const frames = ['05321234567', 'Infinity', '-Infinity', '0x1F', '1.50', '-0', '+7', 'false', '[1, 2]'];
+
+    for (const frame of frames) client.send(frame);
+
+    await waitFor(() => service.messages.length === frames.length);
+
+    expect(service.messages).toEqual(['5321234567', 'Infinity', '-Infinity', '31', '1.5', '0', '7', 'false', '[1,2]']);
+  });
+
   it('[B39] onPing receives an empty Buffer because Elysia drops the ping payload', async () => {
     const service = namespaced(new Recorder(), 'pings');
     const app = await startWs({ mounts: [{ service }] });

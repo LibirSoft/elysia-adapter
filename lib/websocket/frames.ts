@@ -15,6 +15,9 @@ function isBinary(value: unknown): value is BinaryFrame {
 export function restoreTextFrame(message: unknown): RestoredFrame {
   if (typeof message === 'string' || isBinary(message)) return message;
 
+  if (typeof message === 'number' || typeof message === 'boolean') return String(message);
+  if (message === null) return 'null';
+
   return JSON.stringify(message);
 }
 
