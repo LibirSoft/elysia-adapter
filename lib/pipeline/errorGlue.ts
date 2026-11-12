@@ -2,6 +2,7 @@ import { type ErrorHandler, HttpException, isHttpException, type NotFoundHandler
 import type { ServerLogger } from '@asenajs/asena/logger';
 import { type Context as ElysiaContext, NotFoundError, ParseError } from 'elysia';
 import { uncarry } from '../errors';
+import { isPendingStream, MISPLACED_STREAM_MESSAGE } from '../stream';
 import { driveMiddlewares, type GlobalMiddleware, unwind } from './bridge';
 import { type RouteTable, wrapperOf } from './routes';
 import { stateOf } from './state';
@@ -53,7 +54,8 @@ async function answerError(error: unknown, context: ElysiaContext, deps: ErrorGl
       handlerError = thrown ?? new Error(`the error handler threw ${String(thrown)}`);
     }
 
-    if (answered instanceof Response) return answered;
+    if (isPendingStream(answered)) handlerError = new Error(MISPLACED_STREAM_MESSAGE);
+    else if (answered instanceof Response) return answered;
   }
 
   const response = defaultErrorResponse(error);
@@ -118,6 +120,12 @@ async function handle(context: ErrorHookContext, deps: ErrorGlueDeps): Promise<R
   context.set.status = final.status;
 
   return final;
+}
+
+export function answerStreamFailure(error: unknown, context: ElysiaContext, deps: ErrorGlueDeps): Promise<Response> {
+  return answerError(translate(error, context, deps), context, deps).catch(() =>
+    json({ error: 'Internal Server Error' }, 500),
+  );
 }
 
 export function createErrorGlue(deps: ErrorGlueDeps) {

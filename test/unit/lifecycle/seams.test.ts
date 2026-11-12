@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { ElysiaWebsocketAdapter } from '../../../lib/ElysiaWebsocketAdapter';
-import { createStream, takeStream } from '../../../lib/stream';
+import { takeStream } from '../../../lib/stream';
 import { recordingLogger, route, startAdapter, stopAdapters } from '../support/adapter';
 
 afterEach(stopAdapters);
@@ -10,9 +10,6 @@ describe('seams for the feature stages', () => {
     const { logger } = recordingLogger();
     const ws = new ElysiaWebsocketAdapter(logger);
 
-    expect(() => createStream('stream', async () => {}, undefined, { request: new Request('http://x/') })).toThrow(
-      '(WP-10)',
-    );
     expect(() => ws.registerWebSocket()).toThrow('(WP-11)');
     expect(() => ws.prepareWebSocket()).toThrow('(WP-11)');
     expect(() => ws.mount({} as never, [], {} as never)).toThrow('(WP-11)');
