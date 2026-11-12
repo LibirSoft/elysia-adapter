@@ -31,5 +31,10 @@ WP-07; `.020` passed on the first full run of the WebSocket stage.
   a middleware bridge, an error glue or a context surface beyond `send`, `getParam` and `getBody`. They exercise core's
   harness wiring more than the adapter.
 - Evidence: the stage 1 baseline (`docs/suite-evaluation.md`, history table) shows them passing at `7bd1afb`.
-- Proposed change: none until WP-14's mutation probes say which adapter behaviour, if any, these scenarios catch.
-- Status: hypothesis.
+- WP-14: of the 36 mutation probes M01-M36 and the extra probe X01, only M28 (`hostname` passed with `unix`) failed a
+  harness scenario, and that was `.020`, the only one that uses `dispatch: 'socket'`
+  (`dist/areas/harness/scenarios.js:273-280`). None of the eight changed under any probe. They catch what breaks every
+  scenario (no route served at all), not a harness-specific adapter behaviour.
+- Proposed change: none needed for coverage (the other areas carry the adapter behaviour); the README could say that
+  the harness area checks core's harness wiring on top of the adapter.
+- Status: confirmed for the probes run (WRONG-REASON in the sense that the scenarios name the harness, which is core's).

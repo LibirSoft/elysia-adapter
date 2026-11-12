@@ -138,10 +138,30 @@ Every other websocket scenario and `P1.harness.020` passed on the first full run
   without disturbing later scenarios.
 - Status: confirmed.
 
+### SE-websocket-07 (GAP)
+
+- Observation: the transport edges of `shutdown()` and `startWebsocket()` are never reached by the conformance run:
+  `transport.destroy()` that does not settle (this adapter bounds it, 5000 ms by default), a socket whose `close()`
+  throws during shutdown, and a transport without `publishRemote()` (one warning, since `socket.publish()` then reaches
+  the publisher too) (`lib/ElysiaWebsocketAdapter.ts` lines 95-98, 110-111, 132-138 uncovered). A `stop()` that hangs
+  on a stuck transport would hang the application's shutdown.
+- Evidence: coverage table in `docs/suite-evaluation.md` section 7; `test/unit/websocket/websocket.test.ts` covers the
+  bounded destroy and the warning; the throwing `close()` is covered by no test.
+- Proposed change: a fixture transport whose `destroy()` never resolves; expect `stop()` to resolve. Whether the bound
+  is part of the contract needs a line in `AsenaWebsocketAdapter.shutdown`'s doc comment first.
+- Status: confirmed (the scenario's value depends on that contract decision).
+
+Stage 8 mutation probes (full table in `docs/suite-evaluation.md` section 7): M21 (`publishToSelf: true`) is caught
+by `P1.websocket.025`, M22 (adapter pings under `'native'`) by `.031`, M32 (upgrade middlewares in a single-function
+ws `beforeHandle`, so they run twice) by `.011`, M16 (`stop()` without `shutdown()`) by `.043`; M33 (a `42` frame
+handed to `onMessage` as a number) is not caught (SE-websocket-02). A first M32 variant that passed the hooks as an
+array ran them once and changed nothing: Elysia runs an array `beforeHandle` once per upgrade, a single function twice
+(`test/unit/elysia/ws.test.ts`).
+
 ## Shared-file edits
 
 - `test/unit/lifecycle/seams.test.ts` (stage 2): the WP-11 "not implemented" assertions and the WP-11 half of
   "refuses to start a route whose feature is not in yet" are removed, because the seams are now implemented. The WP-09
   and WP-10 assertions are untouched.
-- `docs/suite-evaluation/harness.md` (stage 2) still reports `P1.harness.020` as pending; it is left for WP-13, which
-  owns the area files' final scoreboards. `harness.json` records it as `pass`.
+- `docs/suite-evaluation/harness.md` (stage 2) reported `P1.harness.020` as pending until WP-13 updated its
+  scoreboard; `harness.json` records it as `pass`.

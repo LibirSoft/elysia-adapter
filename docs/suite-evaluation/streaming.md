@@ -92,6 +92,24 @@ No streaming scenario failed after its behaviour was implemented.
   adapter, without fixing the channel.
 - Status: confirmed.
 
+### SE-streaming-06 (GAP)
+
+- Observation: the conformance run never reaches several writer and error paths: a callback that fails before its
+  first write (the error glue answers instead of a stream; `lib/pipeline/handlerGlue.ts` lines 29-36,
+  `lib/stream/index.ts` lines 125-127), an error callback that itself throws (`lib/stream/index.ts` lines 88-89), a
+  non-`Error` thrown by the callback (lines 137-139), `writer.closed`, `pipe()` of byte chunks, and `onAbort`
+  registered after the abort (`lib/stream/writer.ts`). On Elysia the first of them reached Bun's error page until the
+  stage 5 review (B42), and the suite would not have noticed.
+- Evidence: coverage table in `docs/suite-evaluation.md` section 7; `test/unit/stream/stream.test.ts` covers the
+  error paths and `closed`; a late `onAbort`, `pipe()` of `ArrayBuffer` / `DataView` chunks and a `pipe()` cut short
+  by `close()` are covered by no test in this repo either.
+- Proposed change: `P1.streaming.019`, an SSE callback that throws before its first write with an `onError` handler
+  registered; expect the handler's answer with its own status and content type, not `text/event-stream`.
+- Status: confirmed.
+
+Stage 8 mutation probes (full table in `docs/suite-evaluation.md` section 7): M19 (multi-line SSE data not split) is
+caught by `P1.streaming.004`, M20 (`onAbort` never fires) by `.008`.
+
 ## Decisions
 
 - `write` / `writeln` / `writeSSE` after `close()` or after an abort resolve and write nothing; `close()` is idempotent;

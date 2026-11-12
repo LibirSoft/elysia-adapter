@@ -23,6 +23,8 @@ README's statement that zod is needed only with the flag `true` holds; no findin
 | --- | --- | --- | --- | --- | --- |
 | SE-setup-01 | DOC | The README's install line `bun add -d @asenajs/adapter-conformance` fails: the package is not on npm (`npm view @asenajs/adapter-conformance` answers 404). The only way in was to build it from the suite repository and pack it, which needs the suite's own toolchain and lockfile | `npm view` 404, 2026-11-12 | publish the package, or document the build-and-pack route until it is published | confirmed |
 | SE-setup-02 | DOC | The flags table header says "Why it is optional (core 0.12)" while the package's peer range and the install section say `^0.13.0`; the package version itself is `0.12.0-dev.0` | `packages/conformance/README.md`, `package.json` | align the table header with the peer range | confirmed |
+| SE-setup-03 | MESSAGE (seed C16) | The package ships compiled JavaScript without source maps (`find node_modules/@asenajs/adapter-conformance -name '*.map'` finds 0), so a failure's stack and the line numbers this report cites point into `dist/`, not the scenario source | `dist/areas/*/scenarios.js` | ship source maps, or the `src/` tree next to `dist/` | confirmed |
+| SE-setup-04 | DOC (seed C17) | `defineContext(schemas: object)` forces `schemas as never` in every descriptor (the README's own sample does it); `cliTemplate` is documented as unread, which is accurate but leaves a member with no use | README lines 34, 102-121 | type `defineContext` with core's `RequestSchemas` | confirmed |
 
 ## Not needed
 

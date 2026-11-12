@@ -58,3 +58,27 @@ validates it yet (WP-06).
 - Proposed change: a scenario that registers an `@Override` middleware and checks that it receives something other
   than the `AsenaContext` wrapper, or a README line saying the meaning is adapter-defined.
 - Status: confirmed.
+
+### SE-middleware-03 (GAP, DOC)
+
+- Observation: what `ctx.res` is before `next()` is unstated and unexercised. This adapter hands a placeholder
+  `Response` whose headers are staged into the answer; the code that moves them (`lib/pipeline/bridge.ts` lines 80-83)
+  never runs under the conformance run.
+- Evidence: coverage table in `docs/suite-evaluation.md` section 7; `test/unit/pipeline/bridge.test.ts` ("gives res
+  before next() a placeholder whose headers reach the answer on every exit path").
+- Proposed change: decide in `AsenaContext.res`'s doc comment whether `res` is defined before `next()`; if it is, a
+  scenario that sets a header on it before `next()` and expects it on the answer.
+- Status: confirmed.
+
+### SE-middleware-04 (GAP, hypothesis)
+
+- Observation: mutation probe M35 (the `onAfterResponse` drain removed) changed no conformance outcome and no unit
+  test. No exit path that leaves a frame waiting was found in this adapter, so the drain is a safety net; but no
+  scenario would notice a leaked frame either: none counts, per exit path, that the code after every middleware's
+  `next()` ran.
+- Evidence: M35 in section 7; the bridge's exit-path test (`test/unit/pipeline/bridge.test.ts`, "leaves no
+  middleware waiting on next() on any exit path") passes without the drain.
+- Proposed change: one scenario with a counting middleware (entered / resumed after `next()`) on each exit path - a
+  thrown handler, an unmatched path, a contract failure, malformed JSON, an inner short-circuit - asserting both counts
+  are equal.
+- Status: hypothesis (no leaking path was found to prove the scenario's value).

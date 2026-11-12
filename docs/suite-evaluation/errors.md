@@ -53,4 +53,46 @@ default 500.
   answer to 500 (B24) passes every errors scenario, because every fixture answers with a non-200 status.
 - Evidence: `test/unit/errors/errors.test.ts` ("keeps a 200 the error handler answers with (B24)").
 - Proposed change: `P1.errors.016`, an `onError` that answers `200` with a body; assert status and body.
-- Status: confirmed by reading the fixtures; the mutation probe M05 in WP-14 measures it.
+- Status: confirmed. Mutation probe M05 (the glue no longer sets `set.status`) changed no conformance outcome; the
+  unit test above catches it.
+
+### SE-errors-03 (GAP)
+
+- Observation: the default 404 is pinned by its body only. Mutation probe M01 (the default 404 sent as `text/plain`
+  with the same body) changed no conformance outcome: the scenarios parse the body as JSON whatever its content type.
+- Evidence: M01 in `docs/suite-evaluation.md` section 7; caught only by `test/unit/static/static.test.ts` ("answers a
+  missing file with the JSON 404 ...").
+- Proposed change: assert `content-type` `application/json` wherever a scenario asserts the default 404 body.
+- Status: confirmed.
+
+### SE-errors-04 (DOC, seed C2)
+
+- Observation: the default answers the suite requires are stated nowhere an author reads: the 404 body
+  `{"error":"Not Found"}`, the 500 body `{"error":"Internal Server Error"}`, 403 for a middleware's `false`. They are
+  asserted across several areas (M02 fails 12 scenarios, M10 two).
+- Evidence: the conformance README has no default-answer section (`grep -n "Not Found\|403" README.md` finds nothing);
+  M02, M10 in section 7.
+- Proposed change: a "default answers" table in the README.
+- Status: confirmed.
+
+### SE-errors-05 (DOC, seed C3)
+
+- Observation: the logging rules the scenarios enforce - one entry when the adapter answers, matched by
+  `meta.status` on the second logger argument, `error` for 5xx and `warn` for 4xx, nothing when the application
+  answers, never `console.error` - are not in the README. M03 (no line for a default 500) fails 12 scenarios and M04
+  (a `meta.status` different from the answer) 11, so the rules are well pinned, but an author learns them from the
+  failures.
+- Evidence: M03, M04 in section 7; `SE-exceptions-01` for the debug line.
+- Proposed change: document the log line's shape in the README's errors section.
+- Status: confirmed.
+
+### SE-errors-06 (GAP)
+
+- Observation: no scenario sends a malformed JSON body to a route that has its own middlewares. Elysia's `ParseError`
+  fires before any `derive`, so this adapter drives the global and then the route's middlewares from the error hook
+  (a guard answers instead of the 400). Under the conformance run alone that branch never executes
+  (`lib/pipeline/bridge.ts` lines 180-184 uncovered).
+- Evidence: coverage table in section 7; `test/unit/errors/errors.test.ts` ("runs the route middlewares after the
+  globals before answering a malformed JSON body").
+- Proposed change: a guard route middleware answering 401, a malformed JSON body; expect 401 and the guard to have run.
+- Status: confirmed.

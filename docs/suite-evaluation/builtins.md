@@ -111,7 +111,7 @@ Two of their choices were not taken: hono's "every `OPTIONS` with an `Origin` is
 ## Shared-file edits
 
 - `test/ledger/smoke.json`: `P1.smoke.004` moved from `pending` (WP-12) to `pass`, as the ownership table assigns to
-  stage 7. `docs/suite-evaluation/smoke.md` still lists it as pending; that file belongs to stage 1 / stage 8 and is
-  left for WP-13 to update.
-- The rows of the Elysia-first log above are not yet copied into `docs/suite-evaluation/elysia-first.md` (not a
-  stage 7 file); WP-13 / WP-15 merge them.
+  stage 7. `docs/suite-evaluation/smoke.md` was brought up to date in WP-13.
+- The rows of the Elysia-first log above were merged into `docs/suite-evaluation/elysia-first.md` in WP-15.
+- WP-13: `test/ledger/builtins.json` moved `P1.builtins.003` from `pending` to `pass` with no code change, and the
+  ledger to phase `final`.

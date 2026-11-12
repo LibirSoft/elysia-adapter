@@ -62,3 +62,30 @@ No lifecycle scenario failed after its behaviour was implemented.
 - Proposed change: a lifecycle scenario that restarts an app N times and compares `process.listenerCount` for
   `beforeExit`, `exit`, `SIGINT`, `SIGTERM`.
 - Status: confirmed.
+
+### SE-lifecycle-03 (GAP)
+
+- Observation: `P1.lifecycle.042` stops twice, sequentially and concurrently, and checks only that the port is free.
+  Mutation probe M34 (a stop of an app that is not running reaches Elysia's `app.stop()`, which prints
+  `Elysia isn't running ...` and a stack through `console.log`, B17) changed no conformance outcome.
+- Evidence: M34 in `docs/suite-evaluation.md` section 7; `dist/areas/lifecycle/scenarios.js:389-396`;
+  `test/unit/lifecycle/lifecycle.test.ts` ("prints nothing for stop() before start() and for a second stop() (B17)").
+- Proposed change: spy on `console.log` / `console.error` in `.042` and expect no call.
+- Status: confirmed.
+
+### SE-lifecycle-04 (DOC, seed C13)
+
+- Observation: the lifecycle area hands core a `Proxy` around the adapter (`recordCalls`). An adapter class with ES
+  `#private` members fails there (a `Proxy` receiver has no private slots) for a reason the README does not mention;
+  it lists `recordCalls` only among the helpers.
+- Evidence: `dist/areas/lifecycle/scenarios.js` (`recordCalls`); README line 207. Not encountered: this adapter has
+  no `#private` member (plan rule 10).
+- Proposed change: one README line: "the lifecycle area wraps the adapter in a `Proxy`; do not use `#private`".
+- Status: confirmed (from the sources).
+
+### SE-lifecycle-05 (GAP, DOC, seed C12)
+
+- Observation: `attachDevtools` is an optional contract member with neither a capability flag nor a scenario
+  (`grep -rn attachDevtools dist` finds nothing). This adapter does not implement it (plan Q5).
+- Proposed change: an `optional.devtools` flag with one scenario, or a README line saying it is out of scope.
+- Status: confirmed.

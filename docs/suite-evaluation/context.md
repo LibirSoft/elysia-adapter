@@ -85,3 +85,44 @@ failure above was identified from the printed diff alone.
   `test/unit/context/context.test.ts` ("reads a JSON-looking cookie as the re-serialised value ...").
 - Proposed change: a context scenario with a non-canonical JSON cookie (`{"x": 1}`) expecting the text as sent.
 - Status: confirmed.
+
+### SE-context-04 (GAP, DOC, seed C15)
+
+- Observation: no answer is pinned for a handler that returns nothing. This adapter answers an empty 200 (Elysia's
+  own rule, B12); mutation probe M30 (the glue throws instead, a logged 500) changed no conformance outcome. The
+  contract types the handler as returning a `Response` and does not say what an absent one means.
+- Evidence: M30 in `docs/suite-evaluation.md` section 7; `test/unit/context/context.test.ts` ("answers an empty 200
+  for a handler that returns nothing").
+- Proposed change: decide the rule (empty 200, 204 or 500) in the handler type's doc comment, then pin it.
+- Status: confirmed.
+
+### SE-context-05 (GAP, seed D13)
+
+- Observation: no scenario reads or writes a cookie in a global middleware on an unmatched path. Elysia's not-found
+  context has no cookie jar (B23); this adapter builds one with Elysia's `parseCookie`, and that code never runs under
+  the conformance run (`lib/ElysiaContextWrapper.ts`, the `jar()` fallback, uncovered).
+- Evidence: coverage table in section 7; `test/unit/errors/errors.test.ts` ("gives a global middleware on an unmatched
+  path a cookie jar built by Elysia's parseCookie").
+- Proposed change: a global middleware that reads cookie `a` and sets cookie `b` on every request; a request to an
+  unmatched path with `Cookie: a=1` expects the 404 to carry `Set-Cookie: b=...` and the middleware to have seen `1`.
+- Status: confirmed.
+
+### SE-context-06 (GAP)
+
+- Observation: two context members are never used by any scenario: `getWebSocketValue()` and assigning `ctx.res`
+  (`grep -rn getWebSocketValue dist` finds nothing). Both are unreached under the conformance run, and
+  `getWebSocketValue` is unreached by this repo's unit tests as well.
+- Evidence: coverage table in section 7.
+- Proposed change: an upgrade middleware that calls `setWebSocketValue(x)` and then `getWebSocketValue()`, expecting
+  `x`; a middleware that assigns `ctx.res` after `next()`, expecting the assigned answer.
+- Status: confirmed.
+
+### SE-context-07 (OVERSPEC, seed C14)
+
+- Observation: fixtures read `req.url` (absolute), `req.method`, `res.status` and call `res.headers.set` after
+  `next()` (`dist/areas/context/fixtures/surface.js:183`, `dist/areas/middleware/fixtures/neutral.js:30`, `:310`,
+  `dist/areas/routing/fixtures/controllers.js:320`), although `AsenaContext<R, S>` leaves `R` to the adapter. No
+  effect on this adapter (`R` is the web `Request`), but an adapter whose `R` is its framework's request fails these
+  scenarios on a property the contract does not promise.
+- Proposed change: fix `R` to `Request` in the contract, or read only through `AsenaContext` members in the fixtures.
+- Status: confirmed (from the sources; not encountered here).

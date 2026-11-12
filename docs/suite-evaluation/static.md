@@ -118,6 +118,20 @@ hook; the `override` semantics were then taken from the hono reference adapter (
 - Proposed change: document the argument, then assert it exactly.
 - Status: confirmed.
 
+#### SE-static-06 (GAP)
+
+- Observation: no scenario serves a file the process cannot read. `file()` of an unreadable path ends in Bun's 500
+  HTML page (B38, as for a missing file); this adapter checks `access(R_OK)` first and answers 403 through the error
+  path. Under the conformance run that branch never executes (`lib/static/index.ts` line 92 uncovered).
+- Evidence: coverage table in `docs/suite-evaluation.md` section 7; `test/unit/static/static.test.ts` ("answers a file
+  it cannot read with 403 through the error chain", skipped under uid 0).
+- Proposed change: a fixture file made mode 000 at run time; expect 403 (or the contract's answer) and no HTML error
+  page. It cannot run as root.
+- Status: confirmed.
+
+Stage 8 mutation probes (full table in `docs/suite-evaluation.md` section 7): M17 (no containment check at all) is
+caught by `P1.static.010` and `.011`; M18 (path decoded twice) by `.010`.
+
 ### Shared-file edits
 
 | File | Edit | Why | Test |

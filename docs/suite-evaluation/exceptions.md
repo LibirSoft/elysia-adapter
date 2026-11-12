@@ -49,4 +49,14 @@ pass through the carrier error; the run now reports no Bun errors.
 
 - Observation: `P1.exceptions.033.null` / `.undefined` catch Elysia's nullish-throw crash, and the failure is readable:
   the scenario names the thrown kind in its title and times out with its own label instead of hanging the run.
+- Status: confirmed. Mutation probe M36 (nullish throws no longer carried) fails exactly these two scenarios and
+  nothing after them.
+
+### SE-exceptions-03 (GAP)
+
+- Observation: no scenario makes a not-found handler throw. This adapter logs and answers the default 404; the branch
+  never runs under the conformance run (`lib/pipeline/errorGlue.ts` lines 79-80 uncovered), and an adapter that let the
+  throw escape the hook would reach Bun's error page (B42) unnoticed.
+- Evidence: coverage table in `docs/suite-evaluation.md` section 7; `test/unit/errors/errors.test.ts` covers it.
+- Proposed change: a `@NotFound` handler that throws; expect the default 404 and one error log entry.
 - Status: confirmed.
