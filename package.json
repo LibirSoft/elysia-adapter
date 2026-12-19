@@ -33,15 +33,9 @@
   "devDependencies": {
     "@asenajs/adapter-conformance": "./vendor/asenajs-adapter-conformance-0.12.0-dev.0.tgz",
     "@asenajs/asena": "^0.13.0",
-    "@eslint/js": "^9.39.5",
     "@types/bun": "^1.4.4",
-    "@typescript-eslint/eslint-plugin": "^8.68.0",
-    "@typescript-eslint/parser": "^8.68.0",
     "elysia": "^1.4.32",
-    "eslint": "^9.39.5",
-    "eslint-config-prettier": "^9.1.2",
-    "typescript": "^5.9.3",
-    "typescript-eslint": "^8.68.0"
+    "typescript": "^5.9.3"
   },
   "peerDependencies": {
     "@asenajs/asena": "^0.13.0",
